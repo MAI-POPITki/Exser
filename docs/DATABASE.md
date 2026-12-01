@@ -1,0 +1,30 @@
+# База данных Exser (PostgreSQL 16 + SQLAlchemy 2.0)
+
+Все основные таблицы используют целочисленный `id` (`autoincrement`) и временные метки `created_at` / `updated_at` в UTC (`TIMESTAMP WITH TIME ZONE`). Миграции управляются через Alembic (`backend/alembic/versions/`).
+
+## Таблицы P0
+
+| Таблица | Назначение | Ключевые поля и связи |
+|---|---|---|
+| `users` | Аккаунты пользователей | `email` (unique, index), `hashed_password` (bcrypt), `role` (`USER` / `ADMIN`), `is_active`, `is_verified` |
+| `profiles` | Профили пользователей (1:1 с `users`) | `user_id` (unique FK → `users.id`), `full_name`, `bio`, `district`, `skills` (`JSONB`), `phone` (приватное поле), `is_provider`, `is_available`, `rating`, `reviews_count`, `latitude`, `longitude` |
+| `companies` | Сервисные компании | `owner_id` (FK → `users.id`), `name`, `description`, `district`, `inn_or_requisites`, `is_verified`, `rating`, `reviews_count` |
+| `categories` | Справочник категорий | `slug` (unique, index), `name` (unique), `description` |
+| `services` | Услуги исполнителей и компаний | `category_id` (FK), `provider_user_id` (FK, nullable), `company_id` (FK, nullable), `title`, `description`, `price_min`, `price_max`, `duration_minutes`, `district`, `latitude`, `longitude`, `is_available` |
+| `tasks` | Задания заказчиков | `customer_id` (FK), `category_id` (FK), `title`, `description`, `budget`, `district`, `scheduled_date`, `status` (`OPEN`, `ASSIGNED`, `COMPLETED`, `CANCELLED`) |
+| `applications` | Отклики на задания | `task_id` (FK), `applicant_user_id` (FK, nullable), `company_id` (FK, nullable), `proposed_price`, `message`, `status` (`PENDING`, `ACCEPTED`, `REJECTED`) |
+| `orders` | Заказы (прямые и по заданиям) | `customer_id` (FK), `provider_user_id` (FK, nullable), `company_id` (FK, nullable), `service_id` (FK, nullable), `task_id` (FK, nullable), `title`, `description`, `price`, `scheduled_at`, `status` |
+| `reviews` | Отзывы по завершённым заказам | `order_id` (FK), `author_id` (FK), `target_user_id` (FK, nullable), `target_company_id` (FK, nullable), `rating` (1..5), `comment` |
+| `reports` | Жалобы для модерации | `reporter_id` (FK), `target_type` (`USER`, `COMPANY`, `SERVICE`, `TASK`), `target_id`, `reason`, `status` (`OPEN`, `REVIEWED`, `RESOLVED`, `DISMISSED`) |
+
+## Критические инварианты
+
+1. **XOR владельца (PostgreSQL `CheckConstraint`):**
+   - `services` (`ck_services_owner_xor`): заполнено строго одно поле — `provider_user_id` или `company_id`.
+   - `applications` (`ck_applications_applicant_xor`): строго одно — `applicant_user_id` или `company_id`.
+   - `orders` (`ck_orders_provider_xor`): строго одно — `provider_user_id` или `company_id`.
+   - `reviews` (`ck_reviews_target_xor`): строго одно — `target_user_id` или `target_company_id`.
+2. **Уникальность отзыва:** `UNIQUE(order_id, author_id)` (`uq_reviews_order_author`) + проверка `rating BETWEEN 1 AND 5`.
+3. **Атомарное принятие отклика:** выполняется в одной транзакции с блокировкой строки задания (`SELECT ... FOR UPDATE`) — выбранный отклик → `ACCEPTED`, остальные → `REJECTED`, задание → `ASSIGNED`, создаётся `Order(status=CONFIRMED)`.
+4. **Атомарный пересчёт рейтинга:** при создании отзыва в той же транзакции пересчитываются `rating` и `reviews_count` у целевого `Profile` или `Company`.
+5. **Приватность и защита от IDOR:** поля `email` и `phone` не включаются в публичные DTO; роль `ADMIN` не может быть задана через API регистрации или обновления профиля.

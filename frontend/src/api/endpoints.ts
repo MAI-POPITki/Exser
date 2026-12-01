@@ -1,0 +1,201 @@
+import { apiRequest } from "./client";
+import type {
+  AITaskDraftResponse,
+  AcceptApplicationResponse,
+  ApplicationItem,
+  AuthResponse,
+  Category,
+  Company,
+  CompanyDetail,
+  OrderItem,
+  OrderStatus,
+  PaginatedResponse,
+  ProviderType,
+  PublicUserProfile,
+  ReportItem,
+  ReportStatus,
+  ReportTargetType,
+  ReviewItem,
+  ServiceItem,
+  ServiceSortBy,
+  TaskItem,
+  TaskStatus,
+  UserMe,
+} from "../types";
+
+export const api = {
+  // Auth
+  register: (payload: {
+    email: string;
+    password: string;
+    full_name: string;
+    district?: string;
+    is_provider?: boolean;
+  }) => apiRequest<AuthResponse>("/auth/register", { method: "POST", body: payload }),
+
+  login: (payload: { email: string; password: string }) =>
+    apiRequest<AuthResponse>("/auth/login", { method: "POST", body: payload }),
+
+  // Users
+  getMe: () => apiRequest<UserMe>("/users/me", { auth: true }),
+
+  updateMe: (payload: {
+    full_name?: string;
+    bio?: string | null;
+    district?: string | null;
+    skills?: string[];
+    phone?: string | null;
+    is_provider?: boolean;
+    is_available?: boolean;
+  }) => apiRequest<UserMe>("/users/me", { method: "PATCH", body: payload, auth: true }),
+
+  getPublicUser: (userId: number) => apiRequest<PublicUserProfile>(`/users/${userId}`),
+
+  // Categories
+  getCategories: () => apiRequest<Category[]>("/categories"),
+
+  // Companies
+  getCompanies: (params?: { q?: string; district?: string; owner_id?: number; page?: number; page_size?: number }) =>
+    apiRequest<PaginatedResponse<Company>>("/companies", { params }),
+
+  getCompany: (companyId: number) => apiRequest<CompanyDetail>(`/companies/${companyId}`),
+
+  createCompany: (payload: {
+    name: string;
+    description?: string;
+    district?: string;
+    inn_or_requisites?: string;
+  }) => apiRequest<Company>("/companies", { method: "POST", body: payload, auth: true }),
+
+  updateCompany: (
+    companyId: number,
+    payload: {
+      name?: string;
+      description?: string;
+      district?: string;
+      inn_or_requisites?: string;
+    }
+  ) => apiRequest<Company>(`/companies/${companyId}`, { method: "PATCH", body: payload, auth: true }),
+
+  // Services
+  getServices: (params?: {
+    q?: string;
+    category_id?: number;
+    min_price?: number;
+    max_price?: number;
+    min_rating?: number;
+    provider_type?: ProviderType;
+    district?: string;
+    is_available?: boolean;
+    provider_user_id?: number;
+    company_id?: number;
+    sort_by?: ServiceSortBy;
+    page?: number;
+    page_size?: number;
+  }) => apiRequest<PaginatedResponse<ServiceItem>>("/services", { params }),
+
+  getService: (serviceId: number) => apiRequest<ServiceItem>(`/services/${serviceId}`),
+
+  createService: (payload: {
+    category_id: number;
+    company_id?: number | null;
+    title: string;
+    description: string;
+    price_min: number;
+    price_max?: number | null;
+    duration_minutes?: number | null;
+    district?: string | null;
+    is_available?: boolean;
+  }) => apiRequest<ServiceItem>("/services", { method: "POST", body: payload, auth: true }),
+
+  deleteService: (serviceId: number) =>
+    apiRequest<void>(`/services/${serviceId}`, { method: "DELETE", auth: true }),
+
+  // Tasks
+  getTasks: (params?: {
+    q?: string;
+    category_id?: number;
+    district?: string;
+    status?: TaskStatus;
+    customer_id?: number;
+    page?: number;
+    page_size?: number;
+  }) => apiRequest<PaginatedResponse<TaskItem>>("/tasks", { params }),
+
+  getTask: (taskId: number) => apiRequest<TaskItem>(`/tasks/${taskId}`),
+
+  createTask: (payload: {
+    category_id: number;
+    title: string;
+    description: string;
+    budget?: number | null;
+    district?: string | null;
+    scheduled_date?: string | null;
+  }) => apiRequest<TaskItem>("/tasks", { method: "POST", body: payload, auth: true }),
+
+  deleteTask: (taskId: number) =>
+    apiRequest<void>(`/tasks/${taskId}`, { method: "DELETE", auth: true }),
+
+  // Applications
+  getTaskApplications: (taskId: number) =>
+    apiRequest<ApplicationItem[]>(`/tasks/${taskId}/applications`, { auth: true }),
+
+  createApplication: (
+    taskId: number,
+    payload: { company_id?: number | null; proposed_price: number; message: string }
+  ) =>
+    apiRequest<ApplicationItem>(`/tasks/${taskId}/applications`, {
+      method: "POST",
+      body: payload,
+      auth: true,
+    }),
+
+  acceptApplication: (applicationId: number) =>
+    apiRequest<AcceptApplicationResponse>(`/applications/${applicationId}/accept`, {
+      method: "POST",
+      auth: true,
+    }),
+
+  // Orders
+  createOrder: (payload: { service_id: number; scheduled_at?: string | null; comment?: string }) =>
+    apiRequest<OrderItem>("/orders", { method: "POST", body: payload, auth: true }),
+
+  getMyOrders: (role: "customer" | "provider" | "all" = "all") =>
+    apiRequest<OrderItem[]>("/orders/me", { params: { role }, auth: true }),
+
+  updateOrderStatus: (orderId: number, status: OrderStatus) =>
+    apiRequest<OrderItem>(`/orders/${orderId}/status`, {
+      method: "PATCH",
+      body: { status },
+      auth: true,
+    }),
+
+  // Reviews
+  getReviews: (params?: { target_user_id?: number; target_company_id?: number; order_id?: number }) =>
+    apiRequest<ReviewItem[]>("/reviews", { params }),
+
+  createReview: (payload: { order_id: number; rating: number; comment?: string }) =>
+    apiRequest<ReviewItem>("/reviews", { method: "POST", body: payload, auth: true }),
+
+  // Reports
+  createReport: (payload: { target_type: ReportTargetType; target_id: number; reason: string }) =>
+    apiRequest<ReportItem>("/reports", { method: "POST", body: payload, auth: true }),
+
+  getReports: (status?: ReportStatus) =>
+    apiRequest<ReportItem[]>("/reports", { params: { status }, auth: true }),
+
+  updateReportStatus: (reportId: number, status: ReportStatus) =>
+    apiRequest<ReportItem>(`/reports/${reportId}`, {
+      method: "PATCH",
+      body: { status },
+      auth: true,
+    }),
+
+  // AI
+  generateTaskDraft: (prompt: string) =>
+    apiRequest<AITaskDraftResponse>("/ai/generate-task", {
+      method: "POST",
+      body: { prompt },
+      auth: true,
+    }),
+};

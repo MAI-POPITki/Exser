@@ -1,0 +1,65 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AuthProvider } from "./context/AuthContext";
+import { MainLayout } from "./layouts/MainLayout";
+import { CompanyProfilePage } from "./pages/CompanyProfilePage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { HomePage } from "./pages/HomePage";
+import { LoginPage } from "./pages/LoginPage";
+import { NewServicePage } from "./pages/NewServicePage";
+import { NewTaskPage } from "./pages/NewTaskPage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { ServiceDetailPage } from "./pages/ServiceDetailPage";
+import { ServicesPage } from "./pages/ServicesPage";
+import { TaskDetailPage } from "./pages/TaskDetailPage";
+import { TasksPage } from "./pages/TasksPage";
+import { UserProfilePage } from "./pages/UserProfilePage";
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/services" element={<ServicesPage />} />
+            <Route
+              path="/services/new"
+              element={
+                <ProtectedRoute>
+                  <NewServicePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/services/:id" element={<ServiceDetailPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
+            <Route
+              path="/tasks/new"
+              element={
+                <ProtectedRoute>
+                  <NewTaskPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/tasks/:id" element={<TaskDetailPage />} />
+            <Route path="/auth/login" element={<LoginPage />} />
+            <Route path="/auth/register" element={<RegisterPage />} />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/users/:id" element={<UserProfilePage />} />
+            <Route path="/companies/:id" element={<CompanyProfilePage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;

@@ -1,0 +1,83 @@
+import enum
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.modules.companies.models import Company
+    from app.modules.services.models import Service
+    from app.modules.tasks.models import Task
+    from app.modules.users.models import User
+
+
+class OrderStatus(str, enum.Enum):
+    CREATED = "CREATED"
+    CONFIRMED = "CONFIRMED"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+    DISPUTED = "DISPUTED"
+
+
+class Order(TimestampMixin, Base):
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "(provider_user_id IS NOT NULL AND company_id IS NULL) OR "
+            "(provider_user_id IS NULL AND company_id IS NOT NULL)",
+            name="ck_orders_provider_xor",
+        ),
+        CheckConstraint("price >= 0", name="ck_orders_price_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    provider_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    service_id: Mapped[int | None] = mapped_column(
+        ForeignKey("services.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    task_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    price: Mapped[int] = mapped_column(Integer, nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    status: Mapped[OrderStatus] = mapped_column(
+        Enum(OrderStatus, name="order_status"),
+        default=OrderStatus.CREATED,
+        server_default=OrderStatus.CREATED.value,
+        index=True,
+        nullable=False,
+    )
+
+    customer: Mapped["User"] = relationship("User", foreign_keys=[customer_id])
+    provider_user: Mapped["User | None"] = relationship(
+        "User", foreign_keys=[provider_user_id]
+    )
+    company: Mapped["Company | None"] = relationship("Company")
+    service: Mapped["Service | None"] = relationship("Service")
+    task: Mapped["Task | None"] = relationship("Task")
