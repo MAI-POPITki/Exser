@@ -1,8 +1,21 @@
 import { authStorage } from "./authStorage";
 import type { ApiErrorPayload, TokenResponse } from "../types";
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.replace(/\/$/, "") || "http://localhost:8000/api/v1";
+function resolveApiBaseUrl(raw?: string): string {
+  if (!raw || !raw.trim()) {
+    return "http://localhost:8000/api/v1";
+  }
+  let url = raw.trim().replace(/\/$/, "");
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    url = `https://${url}`;
+  }
+  if (!url.endsWith("/api/v1")) {
+    url = `${url}/api/v1`;
+  }
+  return url;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 
 export class ApiError extends Error {
   status: number;
