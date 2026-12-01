@@ -22,6 +22,8 @@ services:
           property: connectionString
       - key: SECRET_KEY
         generateValue: true
+      - key: CORS_ORIGINS
+        value: "https://exser-frontend.onrender.com,http://localhost:5173"
       - key: CORS_ORIGIN_REGEX
         value: "^https://.*\\.onrender\\.com$"
 
@@ -39,7 +41,4 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: VITE_API_URL
-        fromService:
-          type: web
-          name: exser-backend
-          property: host
+        value: "https://exser-backend.onrender.com/api/v1"
