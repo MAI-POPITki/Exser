@@ -6,6 +6,7 @@ import { CompanyProfilePage } from "./pages/CompanyProfilePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { MessagesPage } from "./pages/MessagesPage";
 import { NewServicePage } from "./pages/NewServicePage";
 import { NewTaskPage } from "./pages/NewTaskPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -42,6 +43,14 @@ export function App() {
               }
             />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
+            <Route
+              path="/messages/:chatId?"
+              element={
+                <ProtectedRoute>
+                  <MessagesPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/auth/login" element={<LoginPage />} />
             <Route path="/auth/register" element={<RegisterPage />} />
             <Route

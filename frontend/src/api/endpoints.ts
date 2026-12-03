@@ -5,6 +5,10 @@ import type {
   ApplicationItem,
   AuthResponse,
   Category,
+  ChatContext,
+  ChatItem,
+  ChatMessage,
+  ChatMessagePage,
   Company,
   CompanyDetail,
   OrderItem,
@@ -24,6 +28,29 @@ import type {
 } from "../types";
 
 export const api = {
+  // Private conversations. The server resolves the participants from the context.
+  openChat: (context: ChatContext) =>
+    apiRequest<ChatItem>("/chats", { method: "POST", body: context, auth: true }),
+
+  getChats: (page = 1, signal?: AbortSignal) =>
+    apiRequest<PaginatedResponse<ChatItem>>("/chats", { params: { page }, auth: true, signal }),
+
+  getChat: (chatId: number, signal?: AbortSignal) =>
+    apiRequest<ChatItem>(`/chats/${chatId}`, { auth: true, signal }),
+
+  getMessages: (
+    chatId: number,
+    params?: { before_id?: number; after_id?: number },
+    signal?: AbortSignal
+  ) => apiRequest<ChatMessagePage>(`/chats/${chatId}/messages`, { params, auth: true, signal }),
+
+  sendMessage: (chatId: number, body: string) =>
+    apiRequest<ChatMessage>(`/chats/${chatId}/messages`, {
+      method: "POST",
+      body: { body },
+      auth: true,
+    }),
+
   // Auth
   register: (payload: {
     email: string;

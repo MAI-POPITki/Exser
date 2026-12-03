@@ -254,3 +254,32 @@ export interface AITaskDraftResponse {
   checklist: string[];
   provider: string;
 }
+
+export type ChatContext =
+  | { service_id: number }
+  | { order_id: number }
+  | { application_id: number };
+
+export interface ChatMessage {
+  id: number;
+  chat_id: number;
+  sender_id: number;
+  body: string;
+  created_at: string;
+}
+
+export interface ChatItem {
+  id: number;
+  title: string;
+  peer: { id: number; name: string };
+  service_id: number | null;
+  order_id: number | null;
+  application_id: number | null;
+  last_message: ChatMessage | null;
+  updated_at: string;
+}
+
+export interface ChatMessagePage {
+  items: ChatMessage[];
+  has_more: boolean;
+}

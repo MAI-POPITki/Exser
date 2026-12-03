@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
+import { ChatStartButton } from "../components/ChatStartButton";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { Rating } from "../components/Rating";
@@ -254,6 +255,9 @@ export function TaskDetailPage() {
                     </div>
 
                     <div className="flex items-center gap-4">
+                      <ChatStartButton context={{ application_id: app.id }}>
+                        {isOwner ? "Написать исполнителю" : "Написать заказчику"}
+                      </ChatStartButton>
                       <p className="text-lg font-bold text-slate-900">
                         {app.proposed_price.toLocaleString("ru-RU")} ₽
                       </p>

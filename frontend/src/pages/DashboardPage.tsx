@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/endpoints";
+import { ChatStartButton } from "../components/ChatStartButton";
 import { EmptyState } from "../components/EmptyState";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { Modal } from "../components/Modal";
@@ -410,6 +411,7 @@ export function DashboardPage() {
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                      <ChatStartButton context={{ order_id: order.id }} />
                       {actions.map((act) => (
                         <button
                           key={act.next}

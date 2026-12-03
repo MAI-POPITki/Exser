@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
+import { ChatStartButton } from "../components/ChatStartButton";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { Modal } from "../components/Modal";
@@ -168,6 +169,16 @@ export function ServiceDetailPage() {
           )}
 
           <div className="mt-6 space-y-3">
+            {user && service.provider_user_id !== user.id && (
+              <ChatStartButton context={{ service_id: service.id }}>
+                Написать исполнителю
+              </ChatStartButton>
+            )}
+            {!user && (
+              <Link to="/auth/login" className="block text-center text-sm font-medium text-brand-700">
+                Войдите, чтобы написать исполнителю
+              </Link>
+            )}
             {user ? (
               <button
                 type="button"

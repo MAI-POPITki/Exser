@@ -11,6 +11,7 @@ from app.core.database import Base, get_db
 from app.main import app
 from app.modules.applications import models as applications_models  # noqa: F401
 from app.modules.categories import models as categories_models  # noqa: F401
+from app.modules.chat import models as chat_models  # noqa: F401
 from app.modules.companies import models as companies_models  # noqa: F401
 from app.modules.orders import models as orders_models  # noqa: F401
 from app.modules.reports import models as reports_models  # noqa: F401

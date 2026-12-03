@@ -26,6 +26,9 @@ export function Header() {
             </NavLink>
             {user && (
               <>
+                <NavLink to="/messages" className={navClass}>
+                  Сообщения
+                </NavLink>
                 <NavLink to="/tasks/new" className={navClass}>
                   Создать задание
                 </NavLink>
