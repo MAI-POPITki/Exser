@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.categories.models import Category
 from app.modules.categories.schemas import CategoryResponse
-from app.modules.tasks.models import Task, TaskStatus
+from app.modules.media.photos import prepare_photo
+from app.modules.tasks.models import Task, TaskPhoto, TaskStatus
 from app.modules.tasks.schemas import (
     TaskCreateRequest,
     TaskCustomerSummary,
@@ -38,6 +39,7 @@ def _to_task_response(task: Task) -> TaskResponse:
         scheduled_date=task.scheduled_date,
         status=task.status,
         applications_count=len(task.applications),
+        photo_ids=[photo.id for photo in task.photos],
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -50,6 +52,7 @@ def _load_task(db: Session, task_id: int) -> Task | None:
             joinedload(Task.category),
             joinedload(Task.customer).joinedload(User.profile),
             selectinload(Task.applications),
+            selectinload(Task.photos),
         )
         .where(Task.id == task_id)
     )
@@ -96,6 +99,7 @@ def list_tasks(
             joinedload(Task.category),
             joinedload(Task.customer).joinedload(User.profile),
             selectinload(Task.applications),
+            selectinload(Task.photos),
         )
         .order_by(Task.created_at.desc(), Task.id.desc())
         .offset((page - 1) * page_size)
@@ -131,12 +135,12 @@ def create_task(
         scheduled_date=payload.scheduled_date,
         status=TaskStatus.OPEN,
     )
+    photos = [prepare_photo(photo) for photo in payload.photos]
     db.add(task)
+    db.flush()
+    db.add_all([TaskPhoto(task_id=task.id, data=photo) for photo in photos])
     db.commit()
-
-    loaded = _load_task(db, task.id)
-    assert loaded is not None
-    return _to_task_response(loaded)
+    return get_task(db, task.id)
 
 
 def get_task(db: Session, task_id: int) -> TaskResponse:
@@ -144,6 +148,15 @@ def get_task(db: Session, task_id: int) -> TaskResponse:
     if task is None:
         raise NotFoundError("Задание не найдено", code="TASK_NOT_FOUND")
     return _to_task_response(task)
+
+
+def get_task_photo(db: Session, task_id: int, photo_id: int) -> bytes:
+    data = db.scalar(
+        select(TaskPhoto.data).where(TaskPhoto.id == photo_id, TaskPhoto.task_id == task_id)
+    )
+    if data is None:
+        raise NotFoundError("Фото не найдено")
+    return data
 
 
 def update_task(

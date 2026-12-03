@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import { MainLayout } from "./layouts/MainLayout";
+import { AvailabilityPage } from "./pages/AvailabilityPage";
+import { FavoritesPage } from "./pages/FavoritesPage";
 import { CompanyProfilePage } from "./pages/CompanyProfilePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HomePage } from "./pages/HomePage";
@@ -61,6 +63,8 @@ export function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} />
+            <Route path="/availability" element={<ProtectedRoute><AvailabilityPage /></ProtectedRoute>} />
             <Route path="/users/:id" element={<UserProfilePage />} />
             <Route path="/companies/:id" element={<CompanyProfilePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

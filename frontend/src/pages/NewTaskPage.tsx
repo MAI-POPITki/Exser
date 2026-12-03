@@ -1,3 +1,4 @@
+import { PhotoPicker, type PickedPhoto } from "../components/PhotoPicker";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/endpoints";
@@ -56,13 +57,18 @@ export function NewTaskPage() {
     }
   };
 
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (preparingPhotos || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
       const created = await api.createTask({
         category_id: Number(categoryId),
+        photos: photos.map((photo) => photo.data),
         title,
         description,
         budget: budget ? Number(budget) : null,
@@ -211,9 +217,13 @@ export function NewTaskPage() {
           </p>
         )}
 
+        <div>
+          <PhotoPicker photos={photos} onChange={setPhotos} onProcessing={setPreparingPhotos} limit={3} disabled={submitting || preparingPhotos} />
+          <p className="mt-1 text-xs text-slate-500">До 3 фото. Их увидят все, кто откроет задание.</p>
+        </div>
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || preparingPhotos}
           className="rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
         >
           {submitting ? "Публикуем..." : "Опубликовать задание"}

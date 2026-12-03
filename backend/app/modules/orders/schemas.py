@@ -19,6 +19,7 @@ class OrderCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     service_id: int = Field(ge=1)
+    availability_slot_id: int | None = Field(default=None, ge=1)
     scheduled_at: datetime | None = None
     comment: str | None = Field(default=None, max_length=2000)
 

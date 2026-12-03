@@ -1,3 +1,5 @@
+import { FavoriteButton } from "../components/FavoriteButton";
+import { useAuth } from "../context/AuthContext";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
@@ -9,6 +11,7 @@ import type { CompanyDetail, ReviewItem } from "../types";
 
 export function CompanyProfilePage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [company, setCompany] = useState<CompanyDetail | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +47,7 @@ export function CompanyProfilePage() {
 
   return (
     <div className="space-y-8">
+      {user && <FavoriteButton item={{ kind: "company", target_id: company.id, title: company.name }} />}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>

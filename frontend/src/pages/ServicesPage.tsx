@@ -1,15 +1,23 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/endpoints";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { Pagination } from "../components/Pagination";
 import { ServiceCard } from "../components/ServiceCard";
+import type { MapPoint } from "../components/ServiceMap";
 import type { Category, PaginatedResponse, ProviderType, ServiceItem, ServiceSortBy } from "../types";
+
+const ServiceMap = lazy(() => import("../components/ServiceMap"));
 
 export function ServicesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [showMap, setShowMap] = useState(false);
+  const [near, setNear] = useState<MapPoint | null>(null);
+  const [radius, setRadius] = useState(5);
+  const [retry, setRetry] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [data, setData] = useState<PaginatedResponse<ServiceItem> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,7 +46,7 @@ export function ServicesPage() {
     void api.getCategories().then(setCategories).catch(() => {});
   }, []);
 
-  const loadServices = async () => {
+  const loadServices = async (signal: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
@@ -52,23 +60,32 @@ export function ServicesPage() {
         district: district || undefined,
         is_available: isAvailable === "true" ? true : isAvailable === "false" ? false : undefined,
         sort_by: sortBy,
+        near_lat: near?.lat,
+        near_lon: near?.lon,
+        radius_km: near ? radius : undefined,
         page,
         page_size: 9,
-      });
-      setData(res);
+      }, signal);
+      if (!signal.aborted) setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось загрузить каталог услуг");
+      if (!signal.aborted) setError(err instanceof Error ? err.message : "Не удалось загрузить каталог услуг");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadServices();
+    const controller = new AbortController();
+    void loadServices(controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams.toString()]);
+  }, [searchParams.toString(), near, radius, retry]);
 
-  const resetFilters = () => setSearchParams({});
+  const resetFilters = () => {
+    setNear(null);
+    setRadius(5);
+    setSearchParams({});
+  };
 
   return (
     <div className="space-y-6">
@@ -184,8 +201,38 @@ export function ServicesPage() {
         </div>
       </div>
 
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" aria-expanded={showMap} onClick={() => setShowMap((open) => !open)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
+            {showMap ? "Скрыть карту" : "На карте · поиск рядом"}
+          </button>
+          {near && <span className="text-sm text-slate-600">Поиск в радиусе {radius} км от точки</span>}
+          {near && <button type="button" className="text-sm text-brand-700" onClick={() => { setNear(null); updateParam("page", "1"); }}>Убрать фильтр по расстоянию</button>}
+        </div>
+        {showMap && <>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-slate-600">Нажмите на карту, чтобы выбрать точку поиска. Синие метки показывают услуги с известным местоположением на этой странице.</p>
+            <label className="text-sm text-slate-700">Радиус поиска
+              <select value={radius} className="ml-2 rounded-lg border border-slate-300 px-2 py-1.5"
+                onChange={(event) => {
+                  setRadius(Number(event.target.value));
+                  if (near) updateParam("page", "1");
+                }}>
+                {[2, 5, 10, 20, 50].map((km) => <option key={km} value={km}>{km} км</option>)}
+              </select>
+            </label>
+          </div>
+          <Suspense fallback={<LoadingSpinner label="Загружаем карту…" />}>
+            <ServiceMap point={near} radius={radius} services={data?.items}
+              onPick={(point) => { setNear(point); updateParam("page", "1"); }}
+              onOpenService={(id) => navigate(`/services/${id}`)} />
+          </Suspense>
+        </>}
+      </section>
+
       {loading && <LoadingSpinner />}
-      {error && <ErrorState message={error} onRetry={loadServices} />}
+      {error && <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} />}
 
       {!loading && !error && data && (
         <>

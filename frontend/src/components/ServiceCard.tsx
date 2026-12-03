@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { ServiceItem } from "../types";
+import { FavoriteButton } from "./FavoriteButton";
 import { Rating } from "./Rating";
 
 export function ServiceCard({ service }: { service: ServiceItem }) {
@@ -37,6 +38,7 @@ export function ServiceCard({ service }: { service: ServiceItem }) {
         </Link>
 
         <p className="mt-2 line-clamp-2 text-sm text-slate-600">{service.description}</p>
+        {service.distance_km != null && <p className="mt-2 text-sm text-slate-600">{service.distance_km.toLocaleString("ru-RU")} км от выбранной точки</p>}
       </div>
 
       <div className="mt-5 border-t border-slate-100 pt-4">
@@ -53,6 +55,7 @@ export function ServiceCard({ service }: { service: ServiceItem }) {
             {service.provider.name}
           </Link>
           <Rating value={service.provider.rating} reviewsCount={service.provider.reviews_count} />
+          <FavoriteButton item={{ kind: "service", target_id: service.id, title: service.title }} compact />
         </div>
       </div>
     </article>

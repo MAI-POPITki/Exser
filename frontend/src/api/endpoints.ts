@@ -4,6 +4,7 @@ import type {
   AcceptApplicationResponse,
   ApplicationItem,
   AuthResponse,
+  AvailabilitySlot,
   Category,
   ChatContext,
   ChatItem,
@@ -11,6 +12,8 @@ import type {
   ChatMessagePage,
   Company,
   CompanyDetail,
+  FavoriteItem,
+  FavoriteKind,
   OrderItem,
   OrderStatus,
   PaginatedResponse,
@@ -44,12 +47,43 @@ export const api = {
     signal?: AbortSignal
   ) => apiRequest<ChatMessagePage>(`/chats/${chatId}/messages`, { params, auth: true, signal }),
 
-  sendMessage: (chatId: number, body: string) =>
+  getUnreadCount: (signal?: AbortSignal) =>
+    apiRequest<{ unread_count: number }>("/chats/unread", { auth: true, signal }),
+
+  markChatRead: (chatId: number, messageId: number, signal?: AbortSignal) =>
+    apiRequest<void>(`/chats/${chatId}/read`, {
+      method: "PUT", auth: true, body: { message_id: messageId }, signal,
+    }),
+
+  getChatPhoto: (chatId: number, messageId: number, signal?: AbortSignal) =>
+    apiRequest<Blob>(`/chats/${chatId}/messages/${messageId}/photo`, {
+      auth: true, responseType: "blob", signal,
+    }),
+
+  sendMessage: (chatId: number, body: string, photo?: string) =>
     apiRequest<ChatMessage>(`/chats/${chatId}/messages`, {
       method: "POST",
-      body: { body },
+      body: { body, photo },
       auth: true,
     }),
+
+  getFavorites: (signal?: AbortSignal) =>
+    apiRequest<FavoriteItem[]>("/favorites", { auth: true, signal }),
+
+  setFavorite: (kind: FavoriteKind, id: number, saved: boolean) =>
+    apiRequest<void>(`/favorites/${kind}/${id}`, { method: saved ? "PUT" : "DELETE", auth: true }),
+
+  getServiceSlots: (serviceId: number, signal?: AbortSignal) =>
+    apiRequest<AvailabilitySlot[]>(`/availability/services/${serviceId}`, { signal }),
+
+  getMySlots: (signal?: AbortSignal) =>
+    apiRequest<AvailabilitySlot[]>("/availability/me", { auth: true, signal }),
+
+  addSlot: (starts_at: string, ends_at: string) =>
+    apiRequest<AvailabilitySlot>("/availability/me", { method: "POST", auth: true, body: { starts_at, ends_at } }),
+
+  removeSlot: (id: number) =>
+    apiRequest<void>(`/availability/me/${id}`, { method: "DELETE", auth: true }),
 
   // Auth
   register: (payload: {
@@ -117,9 +151,12 @@ export const api = {
     provider_user_id?: number;
     company_id?: number;
     sort_by?: ServiceSortBy;
+    near_lat?: number;
+    near_lon?: number;
+    radius_km?: number;
     page?: number;
     page_size?: number;
-  }) => apiRequest<PaginatedResponse<ServiceItem>>("/services", { params }),
+  }, signal?: AbortSignal) => apiRequest<PaginatedResponse<ServiceItem>>("/services", { params, signal }),
 
   getService: (serviceId: number) => apiRequest<ServiceItem>(`/services/${serviceId}`),
 
@@ -132,8 +169,13 @@ export const api = {
     price_max?: number | null;
     duration_minutes?: number | null;
     district?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     is_available?: boolean;
   }) => apiRequest<ServiceItem>("/services", { method: "POST", body: payload, auth: true }),
+
+  updateServiceLocation: (id: number, latitude: number | null, longitude: number | null) =>
+    apiRequest<ServiceItem>(`/services/${id}`, { method: "PATCH", auth: true, body: { latitude, longitude } }),
 
   deleteService: (serviceId: number) =>
     apiRequest<void>(`/services/${serviceId}`, { method: "DELETE", auth: true }),
@@ -158,6 +200,7 @@ export const api = {
     budget?: number | null;
     district?: string | null;
     scheduled_date?: string | null;
+    photos?: string[];
   }) => apiRequest<TaskItem>("/tasks", { method: "POST", body: payload, auth: true }),
 
   deleteTask: (taskId: number) =>
@@ -184,7 +227,7 @@ export const api = {
     }),
 
   // Orders
-  createOrder: (payload: { service_id: number; scheduled_at?: string | null; comment?: string }) =>
+  createOrder: (payload: { service_id: number; scheduled_at?: string | null; availability_slot_id?: number; comment?: string }) =>
     apiRequest<OrderItem>("/orders", { method: "POST", body: payload, auth: true }),
 
   getMyOrders: (role: "customer" | "provider" | "all" = "all") =>

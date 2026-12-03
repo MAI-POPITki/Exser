@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../api/client";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
@@ -112,6 +113,17 @@ export function TaskDetailPage() {
           {task.description}
         </p>
 
+        {!!task.photo_ids?.length && (
+          <ul className="mt-4 flex flex-wrap gap-3" aria-label="Фото задания">
+            {task.photo_ids.map((id, index) => {
+              const url = `${API_BASE_URL}/tasks/${task.id}/photos/${id}`;
+              return <li key={id}><a href={url} target="_blank" rel="noreferrer">
+                <img src={url} alt={`Фото задания ${index + 1}`} loading="lazy"
+                  className="h-32 w-32 rounded-xl border border-slate-200 object-cover" />
+              </a></li>;
+            })}
+          </ul>
+        )}
         <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-6 sm:grid-cols-3">
           <div>
             <dt className="text-xs uppercase text-slate-500">Бюджет</dt>

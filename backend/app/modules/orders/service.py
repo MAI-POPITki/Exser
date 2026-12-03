@@ -8,6 +8,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.modules.companies.models import Company
+from app.modules.marketplace.availability import lock_available_slot
 from app.modules.orders.models import Order, OrderStatus
 from app.modules.orders.schemas import (
     OrderCreateRequest,
@@ -130,7 +131,12 @@ def create_direct_order(
     if payload.comment and payload.comment.strip():
         description = f"{svc.description}\n\nКомментарий заказчика: {payload.comment.strip()}"
 
+    slot = (
+        lock_available_slot(db, svc, payload.availability_slot_id)
+        if payload.availability_slot_id is not None else None
+    )
     order = Order(
+        availability_slot_id=slot.id if slot else None,
         customer_id=current_user.id,
         provider_user_id=svc.provider_user_id,
         company_id=svc.company_id,
@@ -139,7 +145,7 @@ def create_direct_order(
         title=svc.title,
         description=description,
         price=svc.price_min,
-        scheduled_at=payload.scheduled_at,
+        scheduled_at=slot.starts_at if slot else payload.scheduled_at,
         status=OrderStatus.CREATED,
     )
     db.add(order)

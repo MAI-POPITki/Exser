@@ -71,6 +71,7 @@ class ServiceResponse(BaseModel):
     district: str | None = None
     latitude: float | None = None
     longitude: float | None = None
+    distance_km: float | None = None
     is_available: bool
     created_at: datetime
     updated_at: datetime

@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.modules.media.photos import PhotoInput
+
 
 class ChatCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -20,7 +22,14 @@ class ChatCreateRequest(BaseModel):
 class MessageCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    body: str = Field(min_length=1, max_length=4000)
+    body: str = Field(default="", max_length=4000)
+    photo: PhotoInput | None = None
+
+    @model_validator(mode="after")
+    def require_content(self) -> "MessageCreateRequest":
+        if not self.body and self.photo is None:
+            raise ValueError("Добавьте текст или фото")
+        return self
 
     @field_validator("body", mode="before")
     @classmethod
@@ -36,6 +45,7 @@ class MessageResponse(BaseModel):
     sender_id: int
     body: str
     created_at: datetime
+    has_photo: bool = False
 
 
 class ChatPeer(BaseModel):
@@ -52,6 +62,15 @@ class ChatResponse(BaseModel):
     application_id: int | None
     last_message: MessageResponse | None
     updated_at: datetime
+    unread_count: int = 0
+
+
+class UnreadResponse(BaseModel):
+    unread_count: int
+
+
+class ChatReadRequest(BaseModel):
+    message_id: int = Field(ge=1)
 
 
 class ChatListResponse(BaseModel):

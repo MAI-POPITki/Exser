@@ -1,3 +1,5 @@
+import { ChatPhoto } from "../components/ChatPhoto";
+import { PhotoPicker, type PickedPhoto } from "../components/PhotoPicker";
 import {
   useEffect,
   useLayoutEffect,
@@ -32,6 +34,8 @@ function ChatThread({ chatId }: { chatId: number }) {
   const [error, setError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const [hasOlder, setHasOlder] = useState(false);
@@ -46,6 +50,24 @@ function ChatThread({ chatId }: { chatId: number }) {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    let readThrough = 0;
+    let marking = false;
+    const markVisibleRead = async () => {
+      const shown = cursor.current;
+      if (stopped || marking || !shown || shown <= readThrough || document.hidden || !document.hasFocus() || !stickToBottom.current) return;
+      marking = true;
+      try {
+        await api.markChatRead(chatId, shown, controller.signal);
+        if (!stopped) {
+          readThrough = shown;
+          window.dispatchEvent(new Event("exser:chat-read"));
+        }
+      } catch {
+        // Retry on a subsequent poll while this conversation is open.
+      } finally {
+        marking = false;
+      }
+    };
     const poll = async () => {
       try {
         const page = await api.getMessages(
@@ -59,6 +81,7 @@ function ChatThread({ chatId }: { chatId: number }) {
           setMessages((current) => mergeMessages(current, page.items));
         }
         setError(null);
+        void markVisibleRead();
       } catch (err) {
         if (stopped) return;
         setError(errorText(err));
@@ -84,6 +107,7 @@ function ChatThread({ chatId }: { chatId: number }) {
         setHasOlder(page.has_more);
         cursor.current = page.items[page.items.length - 1]?.id ?? 0;
         stickToBottom.current = true;
+        void markVisibleRead();
         timer = setTimeout(() => void poll(), POLL_INTERVAL);
       } catch (err) {
         if (!stopped) setError(errorText(err));
@@ -92,7 +116,11 @@ function ChatThread({ chatId }: { chatId: number }) {
       }
     };
     void load();
+    window.addEventListener("focus", markVisibleRead);
+    document.addEventListener("visibilitychange", markVisibleRead);
     return () => {
+      window.removeEventListener("focus", markVisibleRead);
+      document.removeEventListener("visibilitychange", markVisibleRead);
       stopped = true;
       controller.abort();
       clearTimeout(timer);
@@ -129,16 +157,18 @@ function ChatThread({ chatId }: { chatId: number }) {
   const send = async (e: FormEvent) => {
     e.preventDefault();
     const body = draft.trim();
-    if (!body || body.length > 4000 || sendingRef.current) return;
+    const photo = photos[0]?.data;
+    if ((!body && !photo) || preparingPhoto || body.length > 4000 || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     setSendError(null);
     try {
-      const message = await api.sendMessage(chatId, body);
+      const message = await (photo ? api.sendMessage(chatId, body, photo) : api.sendMessage(chatId, body));
       stickToBottom.current = true;
       setMessages((current) => mergeMessages(current, [message]));
       // Only polling advances the cursor, so a concurrent incoming message isn't skipped.
       setDraft("");
+      setPhotos([]);
     } catch (err) {
       setSendError(errorText(err));
     } finally {
@@ -259,6 +289,7 @@ function ChatThread({ chatId }: { chatId: number }) {
                   <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">
                     {message.body}
                   </p>
+                  {message.has_photo && <ChatPhoto chatId={chatId} messageId={message.id} />}
                   <time
                     dateTime={message.created_at}
                     className={`mt-1 block text-right text-xs ${own ? "text-brand-100" : "text-slate-400"}`}
@@ -290,6 +321,7 @@ function ChatThread({ chatId }: { chatId: number }) {
           placeholder="Напишите сообщение…"
           className="w-full resize-none rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-60"
         />
+        <PhotoPicker photos={photos} onChange={setPhotos} onProcessing={setPreparingPhoto} limit={1} disabled={sending} />
         {sendError && (
           <p role="alert" className="mt-2 text-sm text-red-700">
             {sendError}. Текст сохранён — попробуйте отправить снова.
@@ -299,7 +331,7 @@ function ChatThread({ chatId }: { chatId: number }) {
           <span className="text-xs text-slate-400">{draft.length} / 4000</span>
           <button
             type="submit"
-            disabled={sending || !draft.trim()}
+            disabled={sending || preparingPhoto || (!draft.trim() && !photos.length)}
             className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {sending ? "Отправляем…" : "Отправить"}
@@ -379,13 +411,14 @@ export function MessagesPage() {
               >
                 <p className="truncate text-sm font-semibold text-slate-900">
                   {chat.peer.name}
+                  {!!chat.unread_count && <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 text-xs text-white" aria-label={`Непрочитанных: ${chat.unread_count}`}>{chat.unread_count}</span>}
                 </p>
                 <p className="mt-1 truncate text-xs text-brand-700">
                   {chat.title}
                 </p>
                 <p className="mt-2 truncate text-sm text-slate-500">
                   {chat.last_message
-                    ? `${chat.last_message.sender_id === user?.id ? "Вы: " : ""}${chat.last_message.body}`
+                    ? `${chat.last_message.sender_id === user?.id ? "Вы: " : ""}${chat.last_message.body || "Фото"}`
                     : "Начните переписку"}
                 </p>
               </Link>

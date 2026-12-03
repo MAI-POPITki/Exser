@@ -786,6 +786,12 @@ def seed_database(db: Session) -> dict[str, int]:
             db.flush()
         companies_by_name[item["name"]] = company
 
+    # Approximate district centers for the fictional demo services.
+    district_points = {
+        "Центральный": (55.75, 37.62), "Северный": (55.84, 37.53),
+        "Южный": (55.62, 37.66), "Восточный": (55.79, 37.78), "Западный": (55.71, 37.45),
+    }
+
     # 4. Services
     for (
         cat_slug,
@@ -800,6 +806,7 @@ def seed_database(db: Session) -> dict[str, int]:
         is_available,
     ) in SERVICES_DATA:
         category = categories_by_slug[cat_slug]
+        latitude, longitude = district_points[district]
         if owner_type == "user":
             provider_user = users_by_email[owner_key]
             existing = db.scalar(
@@ -820,6 +827,8 @@ def seed_database(db: Session) -> dict[str, int]:
                         price_max=price_max,
                         duration_minutes=duration_minutes,
                         district=district,
+                        latitude=latitude,
+                        longitude=longitude,
                         is_available=is_available,
                     )
                 )
@@ -843,9 +852,15 @@ def seed_database(db: Session) -> dict[str, int]:
                         price_max=price_max,
                         duration_minutes=duration_minutes,
                         district=district,
+                        latitude=latitude,
+                        longitude=longitude,
                         is_available=is_available,
                     )
                 )
+
+        if existing is not None and existing.latitude is None and existing.longitude is None:
+            existing.latitude = latitude
+            existing.longitude = longitude
 
     db.flush()
 

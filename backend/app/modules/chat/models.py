@@ -6,12 +6,13 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
 from app.modules.users.models import User
@@ -39,6 +40,8 @@ class Chat(TimestampMixin, Base):
     application_id: Mapped[int | None] = mapped_column(
         ForeignKey("applications.id", ondelete="SET NULL")
     )
+    customer_last_read_id: Mapped[int] = mapped_column(Integer, server_default="0")
+    provider_last_read_id: Mapped[int] = mapped_column(Integer, server_default="0")
     title: Mapped[str] = mapped_column(String(200))
 
     customer: Mapped[User] = relationship(foreign_keys=[customer_id])
@@ -49,11 +52,16 @@ class Message(Base):
     __tablename__ = "chat_messages"
     __table_args__ = (
         Index("ix_chat_messages_chat_id_id", "chat_id", "id"),
-        CheckConstraint("length(btrim(body)) BETWEEN 1 AND 4000", name="ck_chat_messages_body"),
+        CheckConstraint(
+            "length(btrim(body)) <= 4000 AND (length(btrim(body)) > 0 OR photo IS NOT NULL)",
+            name="ck_chat_messages_body_or_photo",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     body: Mapped[str] = mapped_column(Text)
+    photo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    has_photo: Mapped[bool] = column_property(photo.is_not(None))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

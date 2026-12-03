@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -11,6 +11,14 @@ if TYPE_CHECKING:
     from app.modules.applications.models import Application
     from app.modules.categories.models import Category
     from app.modules.users.models import User
+
+
+class TaskPhoto(Base):
+    __tablename__ = "task_photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
 
 
 class TaskStatus(str, enum.Enum):
@@ -51,6 +59,9 @@ class Task(TimestampMixin, Base):
 
     customer: Mapped["User"] = relationship("User")
     category: Mapped["Category"] = relationship("Category")
+    photos: Mapped[list[TaskPhoto]] = relationship(
+        order_by=TaskPhoto.id, cascade="all, delete-orphan", passive_deletes=True
+    )
     applications: Mapped[list["Application"]] = relationship(
         "Application",
         back_populates="task",

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -7,11 +7,14 @@ from app.modules.chat import service
 from app.modules.chat.schemas import (
     ChatCreateRequest,
     ChatListResponse,
+    ChatReadRequest,
     ChatResponse,
     MessageCreateRequest,
     MessageListResponse,
     MessageResponse,
+    UnreadResponse,
 )
+from app.modules.media.photos import photo_response
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/chats", tags=["Chat"])
@@ -34,6 +37,34 @@ def list_chats(
     db: Session = Depends(get_db),
 ) -> ChatListResponse:
     return service.list_chats(db, user, page, page_size)
+
+
+@router.get("/unread", response_model=UnreadResponse)
+def get_unread(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> UnreadResponse:
+    return UnreadResponse(unread_count=service.unread_count(db, user))
+
+
+@router.put("/{chat_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+def mark_read(
+    chat_id: int,
+    payload: ChatReadRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    service.mark_read(db, chat_id, user, payload.message_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{chat_id}/messages/{message_id}/photo", response_class=Response)
+def get_photo(
+    chat_id: int,
+    message_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    return photo_response(service.get_message_photo(db, chat_id, message_id, user), private=True)
 
 
 @router.get("/{chat_id}", response_model=ChatResponse)
@@ -66,4 +97,4 @@ def send_message(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
-    return service.send_message(db, chat_id, user, payload.body)
+    return service.send_message(db, chat_id, user, payload)

@@ -7,6 +7,7 @@ from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.modules.categories.models import Category
 from app.modules.categories.schemas import CategoryResponse
 from app.modules.companies.models import Company
+from app.modules.logistics.grouper import haversine_km
 from app.modules.services import repository
 from app.modules.services.models import Service
 from app.modules.services.schemas import (
@@ -91,6 +92,7 @@ def list_services(
     provider_user_id: int | None = None,
     company_id: int | None = None,
     sort_by: ServiceSortBy = "newest",
+    near: tuple[float, float, float] | None = None,
     page: int = 1,
     page_size: int = 20,
 ) -> ServiceListResponse:
@@ -107,12 +109,20 @@ def list_services(
         provider_user_id=provider_user_id,
         company_id=company_id,
         sort_by=sort_by,
+        near=near,
         page=page,
         page_size=page_size,
     )
     pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    responses = [_to_service_response(item) for item in items]
+    if near is not None:
+        for response in responses:
+            if response.latitude is not None and response.longitude is not None:
+                response.distance_km = round(
+                    haversine_km(near[0], near[1], response.latitude, response.longitude), 1
+                )
     return ServiceListResponse(
-        items=[_to_service_response(item) for item in items],
+        items=responses,
         total=total,
         page=page,
         page_size=page_size,

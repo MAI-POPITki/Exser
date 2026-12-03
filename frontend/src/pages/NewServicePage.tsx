@@ -1,8 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { approximatePoint } from "../components/ServiceLocationEditor";
+import type { MapPoint } from "../components/ServiceMap";
 import { api } from "../api/endpoints";
 import { useAuth } from "../context/AuthContext";
 import type { Category, Company } from "../types";
+
+const ServiceMap = lazy(() => import("../components/ServiceMap"));
 
 export function NewServicePage() {
   const navigate = useNavigate();
@@ -20,6 +24,8 @@ export function NewServicePage() {
   const [priceMax, setPriceMax] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("");
   const [district, setDistrict] = useState(user?.profile.district || "");
+  const [point, setPoint] = useState<MapPoint | null>(null);
+  const [showMap, setShowMap] = useState(false);
   const [isAvailable, setIsAvailable] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
@@ -52,6 +58,8 @@ export function NewServicePage() {
         price_max: priceMax ? Number(priceMax) : null,
         duration_minutes: durationMinutes ? Number(durationMinutes) : null,
         district: district.trim() || null,
+        latitude: point?.lat ?? null,
+        longitude: point?.lon ?? null,
         is_available: isAvailable,
       });
       navigate(`/services/${created.id}`);
@@ -223,6 +231,18 @@ export function NewServicePage() {
             />
             Услуга доступна для заказа
           </label>
+        </div>
+
+        <div className="space-y-2">
+          <button type="button" aria-expanded={showMap} onClick={() => setShowMap((value) => !value)}
+            className="text-sm font-medium text-brand-700 hover:underline">{showMap ? "Скрыть карту" : "Отметить район работы на карте"}</button>
+          {point && <button type="button" onClick={() => setPoint(null)} className="ml-4 text-sm text-slate-600">Убрать точку</button>}
+          {showMap && <>
+            <p className="text-xs text-slate-600">Укажите примерный район работы. Точка будет видна в каталоге.</p>
+            <Suspense fallback={<p>Загружаем карту…</p>}>
+              <ServiceMap point={point} onPick={(value) => setPoint(approximatePoint(value))} />
+            </Suspense>
+          </>}
         </div>
 
         {error && (

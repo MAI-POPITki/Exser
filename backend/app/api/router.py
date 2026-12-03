@@ -11,6 +11,8 @@ from app.modules.auth.router import router as auth_router
 from app.modules.categories.router import router as categories_router
 from app.modules.chat.router import router as chat_router
 from app.modules.companies.router import router as companies_router
+from app.modules.marketplace.availability import router as availability_router
+from app.modules.marketplace.favorites import router as favorites_router
 from app.modules.orders.router import router as orders_router
 from app.modules.reports.router import router as reports_router
 from app.modules.reviews.router import router as reviews_router
@@ -46,3 +48,6 @@ api_router.include_router(reviews_router)
 api_router.include_router(reports_router)
 api_router.include_router(ai_router)
 api_router.include_router(chat_router)
+
+api_router.include_router(availability_router)
+api_router.include_router(favorites_router)

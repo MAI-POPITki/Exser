@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.exceptions import BadRequestError
 from app.core.security import get_current_user
 from app.modules.services import service
 from app.modules.services.schemas import (
@@ -29,11 +30,19 @@ def get_services(
     is_available: bool | None = Query(default=None),
     provider_user_id: int | None = Query(default=None, ge=1),
     company_id: int | None = Query(default=None, ge=1),
+    near_lat: float | None = Query(default=None, ge=-90, le=90),
+    near_lon: float | None = Query(default=None, ge=-180, le=180),
+    radius_km: float = Query(default=5, gt=0, le=200),
     sort_by: ServiceSortBy = Query(default="newest"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> ServiceListResponse:
+    if (near_lat is None) != (near_lon is None):
+        raise BadRequestError("Укажите обе координаты для поиска рядом.")
+    near = (
+        (near_lat, near_lon, radius_km) if near_lat is not None and near_lon is not None else None
+    )
     return service.list_services(
         db,
         q=q,
@@ -47,6 +56,7 @@ def get_services(
         provider_user_id=provider_user_id,
         company_id=company_id,
         sort_by=sort_by,
+        near=near,
         page=page,
         page_size=page_size,
     )

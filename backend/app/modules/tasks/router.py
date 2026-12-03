@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.modules.media.photos import photo_response
 from app.modules.tasks import service
 from app.modules.tasks.models import TaskStatus
 from app.modules.tasks.schemas import (
@@ -54,6 +55,11 @@ def get_task(
     db: Session = Depends(get_db),
 ) -> TaskResponse:
     return service.get_task(db, task_id)
+
+
+@router.get("/{task_id}/photos/{photo_id}", response_class=Response)
+def get_task_photo(task_id: int, photo_id: int, db: Session = Depends(get_db)) -> Response:
+    return photo_response(service.get_task_photo(db, task_id, photo_id))
 
 
 @router.patch("/{task_id}", response_model=TaskResponse)

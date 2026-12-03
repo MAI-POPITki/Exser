@@ -1,9 +1,42 @@
+import { useEffect, useState } from "react";
+import { api } from "../api/endpoints";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export function Header() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [unread, setUnread] = useState<{ userId: number; count: number } | null>(null);
+  const unreadCount = unread?.userId === user?.id ? (unread?.count ?? 0) : 0;
+
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId) return;
+    const controller = new AbortController();
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const { unread_count } = await api.getUnreadCount(controller.signal);
+        if (!controller.signal.aborted) setUnread({ userId, count: unread_count });
+      } catch {
+        // Keep the last known count on transient failures.
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 8000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("exser:chat-read", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("exser:chat-read", refresh);
+    };
+  }, [user?.id]);
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -28,7 +61,13 @@ export function Header() {
               <>
                 <NavLink to="/messages" className={navClass}>
                   Сообщения
+                  {unreadCount > 0 && (
+                    <span className="ml-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-xs text-white" aria-label={`Непрочитанных сообщений: ${unreadCount}`}>
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
                 </NavLink>
+                <NavLink to="/favorites" className={navClass}>Избранное</NavLink>
                 <NavLink to="/tasks/new" className={navClass}>
                   Создать задание
                 </NavLink>

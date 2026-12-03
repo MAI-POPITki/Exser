@@ -68,6 +68,7 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   params?: Record<string, string | number | boolean | undefined | null>;
   auth?: boolean;
+  responseType?: "blob";
 }
 
 function buildUrl(
@@ -87,7 +88,7 @@ function buildUrl(
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, params, auth = false, headers = {}, ...rest } = options;
+  const { body, params, auth = false, headers = {}, responseType, ...rest } = options;
   const url = buildUrl(path, params);
 
   const makeFetch = async (token: string | null) => {
@@ -134,5 +135,5 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return undefined as T;
   }
 
-  return (await response.json()) as T;
+  return (await (responseType === "blob" ? response.blob() : response.json())) as T;
 }

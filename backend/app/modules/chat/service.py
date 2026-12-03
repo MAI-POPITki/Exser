@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 from math import ceil
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.modules.applications.models import Application
@@ -13,9 +14,11 @@ from app.modules.chat.schemas import (
     ChatListResponse,
     ChatPeer,
     ChatResponse,
+    MessageCreateRequest,
     MessageListResponse,
     MessageResponse,
 )
+from app.modules.media.photos import prepare_photo
 from app.modules.orders.models import Order
 from app.modules.services.models import Service
 from app.modules.users.models import User
@@ -37,7 +40,47 @@ def load_chat(db: Session, chat_id: int, user: User, *, lock: bool = False) -> C
     return chat
 
 
-def _chat_query():
+def _visible_to(user: User):
+    return or_(Chat.customer_id == user.id, Chat.provider_id == user.id)
+
+
+def _unread_messages(user: User):
+    read_id = case(
+        (Chat.customer_id == user.id, Chat.customer_last_read_id),
+        else_=Chat.provider_last_read_id,
+    )
+    return select(func.count(Message.id)).where(
+        Message.chat_id == Chat.id, Message.id > read_id, Message.sender_id != user.id
+    )
+
+
+def unread_count(db: Session, user: User) -> int:
+    return (
+        db.scalar(
+            _unread_messages(user).join(Chat, Chat.id == Message.chat_id).where(_visible_to(user))
+        )
+        or 0
+    )
+
+
+def mark_read(db: Session, chat_id: int, user: User, message_id: int) -> None:
+    chat = load_chat(db, chat_id, user, lock=True)
+    if (
+        db.scalar(select(Message.id).where(Message.chat_id == chat.id, Message.id == message_id))
+        is None
+    ):
+        raise NotFoundError("Сообщение не найдено")
+    # Keep read cursors monotonic, including when a second device reports an older ID.
+    if chat.customer_id == user.id:
+        chat.customer_last_read_id = max(chat.customer_last_read_id, message_id)
+    else:
+        chat.provider_last_read_id = max(chat.provider_last_read_id, message_id)
+    # Reading does not change inbox order (TimestampMixin otherwise updates this column).
+    flag_modified(chat, "updated_at")
+    db.commit()
+
+
+def _chat_query(user: User):
     latest_id = (
         select(Message.id)
         .where(Message.chat_id == Chat.id)
@@ -47,7 +90,7 @@ def _chat_query():
         .scalar_subquery()
     )
     return (
-        select(Chat, Message)
+        select(Chat, Message, _unread_messages(user).correlate(Chat).scalar_subquery())
         .outerjoin(Message, Message.id == latest_id)
         .options(
             joinedload(Chat.customer).joinedload(User.profile),
@@ -56,7 +99,7 @@ def _chat_query():
     )
 
 
-def _to_response(chat: Chat, message: Message | None, user: User) -> ChatResponse:
+def _to_response(chat: Chat, message: Message | None, user: User, unread: int) -> ChatResponse:
     peer = chat.provider if chat.customer_id == user.id else chat.customer
     return ChatResponse(
         id=chat.id,
@@ -67,16 +110,17 @@ def _to_response(chat: Chat, message: Message | None, user: User) -> ChatRespons
         application_id=chat.application_id,
         last_message=MessageResponse.model_validate(message) if message else None,
         updated_at=chat.updated_at,
+        unread_count=unread,
     )
 
 
 def get_chat(db: Session, chat_id: int, user: User) -> ChatResponse:
-    row = db.execute(_chat_query().where(Chat.id == chat_id)).first()
+    row = db.execute(_chat_query(user).where(Chat.id == chat_id, _visible_to(user))).first()
     if row is None:
+        load_chat(db, chat_id, user)
         raise NotFoundError("Диалог не найден", code="CHAT_NOT_FOUND")
-    chat, message = row
-    require_participant(chat, user)
-    return _to_response(chat, message, user)
+    chat, message, unread = row
+    return _to_response(chat, message, user, unread)
 
 
 def open_chat(db: Session, payload: ChatCreateRequest, user: User) -> ChatResponse:
@@ -140,17 +184,17 @@ def open_chat(db: Session, payload: ChatCreateRequest, user: User) -> ChatRespon
 
 
 def list_chats(db: Session, user: User, page: int, page_size: int) -> ChatListResponse:
-    visible = or_(Chat.customer_id == user.id, Chat.provider_id == user.id)
+    visible = _visible_to(user)
     total = db.scalar(select(func.count()).select_from(Chat).where(visible)) or 0
     rows = db.execute(
-        _chat_query()
+        _chat_query(user)
         .where(visible)
         .order_by(Chat.updated_at.desc(), Chat.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
     return ChatListResponse(
-        items=[_to_response(chat, message, user) for chat, message in rows],
+        items=[_to_response(chat, message, user, unread) for chat, message, unread in rows],
         total=total,
         page=page,
         page_size=page_size,
@@ -187,10 +231,23 @@ def list_messages(
     )
 
 
-def send_message(db: Session, chat_id: int, user: User, body: str) -> MessageResponse:
+def get_message_photo(db: Session, chat_id: int, message_id: int, user: User) -> bytes:
+    load_chat(db, chat_id, user)
+    data = db.scalar(
+        select(Message.photo).where(Message.chat_id == chat_id, Message.id == message_id)
+    )
+    if data is None:
+        raise NotFoundError("Фото не найдено")
+    return data
+
+
+def send_message(
+    db: Session, chat_id: int, user: User, payload: MessageCreateRequest
+) -> MessageResponse:
     # Serialize sends per conversation so message ID cursors follow commit order.
     chat = load_chat(db, chat_id, user, lock=True)
-    message = Message(chat_id=chat.id, sender_id=user.id, body=body)
+    photo = prepare_photo(payload.photo) if payload.photo is not None else None
+    message = Message(chat_id=chat.id, sender_id=user.id, body=payload.body, photo=photo)
     db.add(message)
     chat.updated_at = datetime.now(UTC)
     db.commit()

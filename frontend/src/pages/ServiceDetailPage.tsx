@@ -1,3 +1,6 @@
+import { ApiError } from "../api/client";
+import { FavoriteButton } from "../components/FavoriteButton";
+import { slotLabel } from "./AvailabilityPage";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
@@ -7,7 +10,7 @@ import { LoadingSpinner } from "../components/LoadingSpinner";
 import { Modal } from "../components/Modal";
 import { Rating } from "../components/Rating";
 import { useAuth } from "../context/AuthContext";
-import type { ServiceItem } from "../types";
+import type { AvailabilitySlot, ServiceItem } from "../types";
 
 export function ServiceDetailPage() {
   const { id } = useParams();
@@ -19,6 +22,27 @@ export function ServiceDetailPage() {
 
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [scheduledAt, setScheduledAt] = useState("");
+  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [slotId, setSlotId] = useState("");
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState("");
+
+  useEffect(() => {
+    if (!orderModalOpen || !id) return;
+    const controller = new AbortController();
+    setSlots([]);
+    setSlotId("");
+    setSlotsLoading(true);
+    setSlotsError("");
+    void api.getServiceSlots(Number(id), controller.signal).then((result) => {
+      if (!controller.signal.aborted) setSlots(result);
+    }).catch(() => {
+      if (!controller.signal.aborted) setSlotsError("Не удалось загрузить свободное время.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setSlotsLoading(false);
+    });
+    return () => controller.abort();
+  }, [id, orderModalOpen]);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -53,13 +77,18 @@ export function ServiceDetailPage() {
     try {
       await api.createOrder({
         service_id: service.id,
-        scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        scheduled_at: !slotId && scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        availability_slot_id: slotId ? Number(slotId) : undefined,
         comment: comment.trim() || undefined,
       });
       setOrderModalOpen(false);
       navigate("/dashboard?tab=orders");
     } catch (err) {
       setOrderError(err instanceof Error ? err.message : "Не удалось оформить заказ");
+      if (slotId && err instanceof ApiError && err.code === "SLOT_UNAVAILABLE") {
+        setSlots((current) => current.filter((slot) => slot.id !== Number(slotId)));
+        setSlotId("");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -169,6 +198,7 @@ export function ServiceDetailPage() {
           )}
 
           <div className="mt-6 space-y-3">
+            <FavoriteButton item={{ kind: "service", target_id: service.id, title: service.title }} />
             {user && service.provider_user_id !== user.id && (
               <ChatStartButton context={{ service_id: service.id }}>
                 Написать исполнителю
@@ -232,17 +262,28 @@ export function ServiceDetailPage() {
             {priceLabel})
           </p>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700">
+          {slotsLoading && <p className="text-sm text-slate-500">Загружаем свободное время…</p>}
+          {slotsError && <p role="status" className="text-sm text-slate-600">{slotsError}</p>}
+          {slots.length > 0 && (
+            <label className="block text-sm font-medium text-slate-700">Свободное время исполнителя
+              <select value={slotId} onChange={(event) => setSlotId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="">Предложить своё время</option>
+                {slots.map((slot) => <option key={slot.id} value={slot.id}>{slotLabel(slot)}</option>)}
+              </select>
+            </label>
+          )}
+          {!slotId && <div>
+            <label htmlFor="requested-order-time" className="block text-sm font-medium text-slate-700">
               Желаемая дата и время
             </label>
             <input
+              id="requested-order-time"
               type="datetime-local"
               value={scheduledAt}
               onChange={(e) => setScheduledAt(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
+          </div>}
 
           <div>
             <label className="block text-sm font-medium text-slate-700">Комментарий</label>

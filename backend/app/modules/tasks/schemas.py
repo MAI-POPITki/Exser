@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.categories.schemas import CategoryResponse
+from app.modules.media.photos import PhotoInput
 from app.modules.tasks.models import TaskStatus
 
 
@@ -22,6 +23,7 @@ class TaskCreateRequest(BaseModel):
     budget: int | None = Field(default=None, ge=0)
     district: str | None = Field(default=None, max_length=120)
     scheduled_date: datetime | None = None
+    photos: list[PhotoInput] = Field(default_factory=list, max_length=3)
 
 
 class TaskUpdateRequest(BaseModel):
@@ -48,6 +50,7 @@ class TaskResponse(BaseModel):
     scheduled_date: datetime | None = None
     status: TaskStatus
     applications_count: int = 0
+    photo_ids: list[int] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

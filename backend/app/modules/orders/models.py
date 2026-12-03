@@ -2,7 +2,17 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -32,6 +42,10 @@ class Order(TimestampMixin, Base):
             name="ck_orders_provider_xor",
         ),
         CheckConstraint("price >= 0", name="ck_orders_price_non_negative"),
+        Index(
+            "uq_orders_active_slot", "availability_slot_id", unique=True,
+            postgresql_where=text("availability_slot_id IS NOT NULL AND status <> 'CANCELLED'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -59,6 +73,9 @@ class Order(TimestampMixin, Base):
         ForeignKey("tasks.id", ondelete="SET NULL"),
         index=True,
         nullable=True,
+    )
+    availability_slot_id: Mapped[int | None] = mapped_column(
+        ForeignKey("availability_slots.id", ondelete="SET NULL", name="fk_orders_availability_slot")
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)

@@ -128,6 +128,7 @@ export interface ServiceProviderSummary {
 }
 
 export interface ServiceItem {
+  distance_km?: number | null;
   id: number;
   category_id: number;
   category: Category;
@@ -155,6 +156,7 @@ export interface TaskCustomerSummary {
 }
 
 export interface TaskItem {
+  photo_ids?: number[];
   id: number;
   customer_id: number;
   customer: TaskCustomerSummary;
@@ -261,6 +263,7 @@ export type ChatContext =
   | { application_id: number };
 
 export interface ChatMessage {
+  has_photo?: boolean;
   id: number;
   chat_id: number;
   sender_id: number;
@@ -269,6 +272,7 @@ export interface ChatMessage {
 }
 
 export interface ChatItem {
+  unread_count?: number;
   id: number;
   title: string;
   peer: { id: number; name: string };
@@ -282,4 +286,20 @@ export interface ChatItem {
 export interface ChatMessagePage {
   items: ChatMessage[];
   has_more: boolean;
+}
+
+
+export type FavoriteKind = "service" | "provider" | "company";
+
+export interface FavoriteItem {
+  kind: FavoriteKind;
+  target_id: number;
+  title: string;
+}
+
+export interface AvailabilitySlot {
+  id: number;
+  starts_at: string;
+  ends_at: string;
+  booked: boolean;
 }

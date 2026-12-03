@@ -22,6 +22,7 @@ def search_services(
     provider_user_id: int | None = None,
     company_id: int | None = None,
     sort_by: ServiceSortBy = "newest",
+    near: tuple[float, float, float] | None = None,
     page: int = 1,
     page_size: int = 20,
 ) -> tuple[list[Service], int]:
@@ -65,6 +66,19 @@ def search_services(
     if company_id is not None:
         base_stmt = base_stmt.where(Service.company_id == company_id)
 
+    distance = None
+    if near is not None:
+        latitude, longitude, radius = near
+        cosine = (
+            func.sin(func.radians(latitude)) * func.sin(func.radians(Service.latitude))
+            + func.cos(func.radians(latitude)) * func.cos(func.radians(Service.latitude))
+            * func.cos(func.radians(Service.longitude - longitude))
+        )
+        distance = 6371 * func.acos(func.greatest(-1.0, func.least(1.0, cosine)))
+        base_stmt = base_stmt.where(
+            Service.latitude.is_not(None), Service.longitude.is_not(None), distance <= radius
+        )
+
     total = db.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
 
     if sort_by == "price_asc":
@@ -75,6 +89,9 @@ def search_services(
         order_clauses = (effective_rating.desc(), Service.created_at.desc(), Service.id.desc())
     else:
         order_clauses = (Service.created_at.desc(), Service.id.desc())
+
+    if distance is not None and sort_by == "newest":
+        order_clauses = (distance.asc(), Service.id.desc())
 
     items_stmt = (
         base_stmt.options(
