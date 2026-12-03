@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from app.modules.media.photos import PhotoInput
 from app.modules.orders.schemas import OrderResponse
@@ -57,3 +57,10 @@ class CaseDetail(CaseSummary):
     recommended_amount: int | None
     decision_reason: str | None
     decided_at: datetime | None
+
+
+
+class ModeratorActivationInput(BaseModel):
+    # Hide the invite value from model error representations and logs.
+    model_config = ConfigDict(extra="forbid")
+    code: SecretStr = Field(min_length=43, max_length=43)

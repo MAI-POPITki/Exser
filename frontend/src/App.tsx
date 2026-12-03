@@ -10,6 +10,7 @@ import { DisputeQueuePage } from "./pages/DisputeQueuePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { ModeratorActivationPage } from "./pages/ModeratorActivationPage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { NewServicePage } from "./pages/NewServicePage";
 import { NewTaskPage } from "./pages/NewTaskPage";
@@ -66,6 +67,10 @@ export function App() {
               }
             />
             <Route path="/orders/:orderId/dispute" element={<ProtectedRoute><DisputePage /></ProtectedRoute>} />
+            <Route
+              path="/moderation/activate"
+              element={<ProtectedRoute><ModeratorActivationPage /></ProtectedRoute>}
+            />
             <Route path="/moderation/disputes" element={<ProtectedRoute><DisputeQueuePage /></ProtectedRoute>} />
             <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} />
             <Route path="/availability" element={<ProtectedRoute><AvailabilityPage /></ProtectedRoute>} />

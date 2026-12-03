@@ -83,6 +83,9 @@ export const api = {
   removeSlot: (id: number) =>
     apiRequest<void>(`/availability/me/${id}`, { method: "DELETE", auth: true }),
 
+  activateDisputeModerator: (code: string) =>
+    apiRequest<void>("/disputes/activate-moderator", { method: "POST", auth: true, body: { code } }),
+
   // Order disputes
   getOrder: (id: number, signal?: AbortSignal) =>
     apiRequest<OrderItem>(`/orders/${id}`, { auth: true, signal }),

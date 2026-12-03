@@ -43,3 +43,13 @@ class DisputePhoto(Base):
         ForeignKey("dispute_entries.id", ondelete="CASCADE"), index=True
     )
     data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+
+class ModeratorInvite(Base):
+    __tablename__ = "dispute_moderator_invites"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

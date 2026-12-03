@@ -3,12 +3,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.modules.disputes import service
+from app.modules.disputes import invitations, service
 from app.modules.disputes.schemas import (
     CaseDetail,
     CaseSummary,
     EntryInput,
     InfoRequest,
+    ModeratorActivationInput,
     ReviewInput,
 )
 from app.modules.media.photos import photo_response
@@ -25,6 +26,16 @@ def list_queue(
     db: Session = Depends(get_db),
 ) -> list[CaseSummary]:
     return service.list_queue(db, user, resolved=resolved, page=page)
+
+
+@router.post("/activate-moderator", status_code=204)
+def activate_moderator(
+    payload: ModeratorActivationInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    invitations.activate(db, user, payload.code.get_secret_value())
+    return Response(status_code=204)
 
 
 @router.get("/{order_id}", response_model=CaseDetail | None)
