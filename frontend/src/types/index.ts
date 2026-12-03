@@ -35,6 +35,7 @@ export interface ProfilePrivate {
 }
 
 export interface UserMe {
+  can_moderate_disputes?: boolean;
   id: number;
   email: string;
   role: UserRole;
@@ -203,6 +204,9 @@ export interface OrderPartySummary {
 }
 
 export interface OrderItem {
+  work_submitted_at?: string | null;
+  dispute_id?: number | null;
+  provider_actor_id?: number | null;
   id: number;
   customer_id: number;
   customer: OrderPartySummary;
@@ -302,4 +306,34 @@ export interface AvailabilitySlot {
   starts_at: string;
   ends_at: string;
   booked: boolean;
+}
+
+
+export type DisputeStatus = "OPEN" | "NEEDS_INFO" | "RESOLVED";
+export type DisputeOutcome = "FULL" | "PARTIAL" | "REJECTED";
+export type DisputeActor = "customer" | "provider" | "moderator";
+
+export interface DisputeSummary {
+  id: number;
+  order_id: number;
+  title: string;
+  status: DisputeStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DisputeDetail extends DisputeSummary {
+  order: OrderItem;
+  viewer: DisputeActor;
+  entries: {
+    id: number;
+    author_kind: DisputeActor;
+    body: string;
+    created_at: string;
+    photo_ids: number[];
+  }[];
+  outcome: DisputeOutcome | null;
+  recommended_amount: number | null;
+  decision_reason: string | null;
+  decided_at: string | null;
 }

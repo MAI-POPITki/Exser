@@ -11,11 +11,13 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    select,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
+from app.modules.disputes.models import OrderDispute
 
 if TYPE_CHECKING:
     from app.modules.companies.models import Company
@@ -89,6 +91,12 @@ class Order(TimestampMixin, Base):
         server_default=OrderStatus.CREATED.value,
         index=True,
         nullable=False,
+    )
+
+    work_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispute_id: Mapped[int | None] = column_property(
+        select(OrderDispute.id).where(OrderDispute.order_id == id).correlate_except(OrderDispute)
+        .scalar_subquery()
     )
 
     customer: Mapped["User"] = relationship("User", foreign_keys=[customer_id])

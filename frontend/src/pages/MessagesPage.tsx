@@ -1,4 +1,4 @@
-import { ChatPhoto } from "../components/ChatPhoto";
+import { PrivatePhoto } from "../components/PrivatePhoto";
 import { PhotoPicker, type PickedPhoto } from "../components/PhotoPicker";
 import {
   useEffect,
@@ -289,7 +289,7 @@ function ChatThread({ chatId }: { chatId: number }) {
                   <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">
                     {message.body}
                   </p>
-                  {message.has_photo && <ChatPhoto chatId={chatId} messageId={message.id} />}
+                  {message.has_photo && <PrivatePhoto path={`/chats/${chatId}/messages/${message.id}/photo`} alt="Фото в сообщении" />}
                   <time
                     dateTime={message.created_at}
                     className={`mt-1 block text-right text-xs ${own ? "text-brand-100" : "text-slate-400"}`}

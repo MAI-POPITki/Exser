@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -8,6 +10,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.modules.companies.models import Company
+from app.modules.disputes.models import OrderDispute
 from app.modules.marketplace.availability import lock_available_slot
 from app.modules.orders.models import Order, OrderStatus
 from app.modules.orders.schemas import (
@@ -65,6 +68,7 @@ def to_order_response(order: Order) -> OrderResponse:
         customer=customer,
         provider_user_id=order.provider_user_id,
         company_id=order.company_id,
+        provider_actor_id=order.company.owner_id if order.company else order.provider_user_id,
         provider=provider,
         service_id=order.service_id,
         task_id=order.task_id,
@@ -73,12 +77,14 @@ def to_order_response(order: Order) -> OrderResponse:
         price=order.price,
         scheduled_at=order.scheduled_at,
         status=order.status,
+        work_submitted_at=order.work_submitted_at,
+        dispute_id=order.dispute_id,
         created_at=order.created_at,
         updated_at=order.updated_at,
     )
 
 
-def load_order(db: Session, order_id: int) -> Order | None:
+def load_order(db: Session, order_id: int, *, lock: bool = False) -> Order | None:
     stmt = (
         select(Order)
         .options(
@@ -88,6 +94,8 @@ def load_order(db: Session, order_id: int) -> Order | None:
         )
         .where(Order.id == order_id)
     )
+    if lock:
+        stmt = stmt.with_for_update(of=Order).execution_options(populate_existing=True)
     return db.scalar(stmt)
 
 
@@ -203,9 +211,19 @@ def update_order_status(
     new_status: OrderStatus,
     current_user: User,
 ) -> OrderResponse:
-    order = load_order(db, order_id)
+    order = load_order(db, order_id, lock=True)
     if order is None:
         raise NotFoundError("Заказ не найден", code="ORDER_NOT_FOUND")
+
+    if current_user.role != UserRole.ADMIN and not is_order_participant(order, current_user):
+        raise ForbiddenError("Изменять заказ могут только его участники.")
+    if order.dispute_id is not None and (
+        new_status == OrderStatus.DISPUTED
+        or db.scalar(select(OrderDispute.id).where(
+            OrderDispute.id == order.dispute_id, OrderDispute.decided_at.is_(None)
+        )) is not None
+    ):
+        raise ConflictError("Управляйте спором на странице обращения.", code="ORDER_HAS_DISPUTE")
 
     allowed_actors = ALLOWED_TRANSITIONS.get((order.status, new_status))
     if allowed_actors is None:
@@ -228,6 +246,16 @@ def update_order_status(
             code="FORBIDDEN_TRANSITION",
         )
 
+    apply_order_status(db, order, new_status)
+    db.commit()
+
+    loaded = load_order(db, order.id)
+    assert loaded is not None
+    return to_order_response(loaded)
+
+
+
+def apply_order_status(db: Session, order: Order, new_status: OrderStatus) -> None:
     order.status = new_status
     db.add(order)
 
@@ -241,8 +269,16 @@ def update_order_status(
                 task.status = TaskStatus.CANCELLED
                 db.add(task)
 
-    db.commit()
 
-    loaded = load_order(db, order.id)
-    assert loaded is not None
-    return to_order_response(loaded)
+def submit_work(db: Session, order_id: int, user: User) -> OrderResponse:
+    order = load_order(db, order_id, lock=True)
+    if order is None:
+        raise NotFoundError("Заказ не найден", code="ORDER_NOT_FOUND")
+    if not is_order_provider(order, user):
+        raise ForbiddenError("Отметить работу выполненной может только исполнитель.")
+    if order.status != OrderStatus.IN_PROGRESS:
+        raise ConflictError("Заказ должен быть в работе.")
+    if order.work_submitted_at is None:
+        order.work_submitted_at = datetime.now(UTC)
+        db.commit()
+    return to_order_response(order)

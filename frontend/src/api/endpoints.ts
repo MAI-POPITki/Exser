@@ -12,6 +12,9 @@ import type {
   ChatMessagePage,
   Company,
   CompanyDetail,
+  DisputeDetail,
+  DisputeOutcome,
+  DisputeSummary,
   FavoriteItem,
   FavoriteKind,
   OrderItem,
@@ -55,11 +58,6 @@ export const api = {
       method: "PUT", auth: true, body: { message_id: messageId }, signal,
     }),
 
-  getChatPhoto: (chatId: number, messageId: number, signal?: AbortSignal) =>
-    apiRequest<Blob>(`/chats/${chatId}/messages/${messageId}/photo`, {
-      auth: true, responseType: "blob", signal,
-    }),
-
   sendMessage: (chatId: number, body: string, photo?: string) =>
     apiRequest<ChatMessage>(`/chats/${chatId}/messages`, {
       method: "POST",
@@ -84,6 +82,39 @@ export const api = {
 
   removeSlot: (id: number) =>
     apiRequest<void>(`/availability/me/${id}`, { method: "DELETE", auth: true }),
+
+  // Order disputes
+  getOrder: (id: number, signal?: AbortSignal) =>
+    apiRequest<OrderItem>(`/orders/${id}`, { auth: true, signal }),
+
+  submitWork: (id: number) =>
+    apiRequest<OrderItem>(`/orders/${id}/submit-work`, { method: "POST", auth: true }),
+
+  getDispute: (orderId: number, signal?: AbortSignal) =>
+    apiRequest<DisputeDetail | null>(`/disputes/${orderId}`, { auth: true, signal }),
+
+  getDisputes: (resolved: boolean, page: number, signal?: AbortSignal) =>
+    apiRequest<DisputeSummary[]>("/disputes", { auth: true, params: { resolved, page }, signal }),
+
+  openDispute: (orderId: number, body: string, photos: string[]) =>
+    apiRequest<DisputeDetail>(`/disputes/${orderId}`, {
+      method: "POST", auth: true, body: { body, photos },
+    }),
+
+  replyToDispute: (orderId: number, body: string, photos: string[]) =>
+    apiRequest<DisputeDetail>(`/disputes/${orderId}/reply`, {
+      method: "POST", auth: true, body: { body, photos },
+    }),
+
+  requestDisputeInfo: (orderId: number, reason: string) =>
+    apiRequest<DisputeDetail>(`/disputes/${orderId}/request-info`, {
+      method: "POST", auth: true, body: { reason },
+    }),
+
+  decideDispute: (orderId: number, payload: { outcome: DisputeOutcome; reason: string; amount?: number }) =>
+    apiRequest<DisputeDetail>(`/disputes/${orderId}/decision`, {
+      method: "POST", auth: true, body: payload,
+    }),
 
   // Auth
   register: (payload: {

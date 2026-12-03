@@ -5,6 +5,8 @@ import { MainLayout } from "./layouts/MainLayout";
 import { AvailabilityPage } from "./pages/AvailabilityPage";
 import { FavoritesPage } from "./pages/FavoritesPage";
 import { CompanyProfilePage } from "./pages/CompanyProfilePage";
+import { DisputePage } from "./pages/DisputePage";
+import { DisputeQueuePage } from "./pages/DisputeQueuePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -63,6 +65,8 @@ export function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="/orders/:orderId/dispute" element={<ProtectedRoute><DisputePage /></ProtectedRoute>} />
+            <Route path="/moderation/disputes" element={<ProtectedRoute><DisputeQueuePage /></ProtectedRoute>} />
             <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} />
             <Route path="/availability" element={<ProtectedRoute><AvailabilityPage /></ProtectedRoute>} />
             <Route path="/users/:id" element={<UserProfilePage />} />

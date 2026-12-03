@@ -152,6 +152,16 @@ export function DashboardPage() {
     }
   };
 
+  const handleSubmitWork = async (orderId: number) => {
+    setOrdersError(null);
+    try {
+      await api.submitWork(orderId);
+      await loadOrders();
+    } catch (err) {
+      setOrdersError(err instanceof Error ? err.message : "Не удалось передать работу на проверку");
+    }
+  };
+
   const handleReviewSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!reviewOrder) return;
@@ -203,13 +213,11 @@ export function DashboardPage() {
 
   if (!user) return null;
 
-  const myCompanyIds = new Set(companies.map((c) => c.id));
+  const isOrderProvider = (order: OrderItem) => (order.provider_actor_id ?? order.provider_user_id) === user.id;
 
   const getAllowedActions = (order: OrderItem): { label: string; next: OrderStatus; style: string }[] => {
     const isCustomer = order.customer_id === user.id;
-    const isProvider =
-      order.provider_user_id === user.id ||
-      (order.company_id !== null && myCompanyIds.has(order.company_id));
+    const isProvider = isOrderProvider(order);
     const isAdmin = user.role === "ADMIN";
     const actions: { label: string; next: OrderStatus; style: string }[] = [];
 
@@ -220,9 +228,8 @@ export function DashboardPage() {
       if (isProvider) actions.push({ label: "Начать работу", next: "IN_PROGRESS", style: "bg-brand-600 text-white" });
       if (isCustomer || isProvider) actions.push({ label: "Отменить", next: "CANCELLED", style: "border border-slate-300 text-slate-700" });
     } else if (order.status === "IN_PROGRESS") {
-      if (isCustomer) actions.push({ label: "Подтвердить выполнение", next: "COMPLETED", style: "bg-emerald-600 text-white" });
-      if (isCustomer || isProvider) actions.push({ label: "Открыть спор", next: "DISPUTED", style: "bg-amber-500 text-white" });
-    } else if (order.status === "DISPUTED" && isAdmin) {
+      if (isCustomer && order.work_submitted_at) actions.push({ label: "Принять работу", next: "COMPLETED", style: "bg-emerald-600 text-white" });
+    } else if (order.status === "DISPUTED" && isAdmin && !order.dispute_id) {
       actions.push({ label: "Завершить (Админ)", next: "COMPLETED", style: "bg-emerald-600 text-white" });
       actions.push({ label: "Отменить (Админ)", next: "CANCELLED", style: "bg-red-600 text-white" });
     }
@@ -260,6 +267,11 @@ export function DashboardPage() {
           Календарь исполнителя
         </Link>
         {user.role === "ADMIN" && tabBtn("moderation", "Модерация")}
+        {user.can_moderate_disputes && (
+          <Link to="/moderation/disputes" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+            Разбор споров
+          </Link>
+        )}
       </div>
 
       {/* TAB 1: Profile */}
@@ -394,6 +406,7 @@ export function DashboardPage() {
             <div className="space-y-4">
               {orders.map((order) => {
                 const actions = getAllowedActions(order);
+                const canOpenDispute = order.customer_id === user.id && ["IN_PROGRESS", "COMPLETED", "DISPUTED"].includes(order.status);
                 return (
                   <div
                     key={order.id}
@@ -402,7 +415,9 @@ export function DashboardPage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
-                          {ORDER_STATUS_LABELS[order.status]}
+                          {order.work_submitted_at && order.status === "IN_PROGRESS"
+                            ? "Ожидает приёмки"
+                            : ORDER_STATUS_LABELS[order.status]}
                         </span>
                         <h3 className="mt-2 text-lg font-bold text-slate-900">{order.title}</h3>
                         <p className="mt-1 text-sm text-slate-600">
@@ -416,6 +431,17 @@ export function DashboardPage() {
 
                     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
                       <ChatStartButton context={{ order_id: order.id }} />
+                      {isOrderProvider(order) && order.status === "IN_PROGRESS" && !order.work_submitted_at && (
+                        <button type="button" onClick={() => void handleSubmitWork(order.id)}
+                          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">
+                          Работа выполнена
+                        </button>
+                      )}
+                      {(order.dispute_id || canOpenDispute) && (
+                        <Link to={`/orders/${order.id}/dispute`} className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
+                          {order.dispute_id ? "Открыть обращение" : "Сообщить о проблеме"}
+                        </Link>
+                      )}
                       {actions.map((act) => (
                         <button
                           key={act.next}

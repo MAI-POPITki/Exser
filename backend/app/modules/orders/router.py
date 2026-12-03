@@ -50,3 +50,12 @@ def patch_order_status(
     db: Session = Depends(get_db),
 ) -> OrderResponse:
     return service.update_order_status(db, order_id, payload.status, current_user)
+
+
+@router.post("/{order_id}/submit-work", response_model=OrderResponse)
+def submit_work(
+    order_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OrderResponse:
+    return service.submit_work(db, order_id, current_user)

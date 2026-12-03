@@ -30,6 +30,7 @@ class UserMeResponse(BaseModel):
     id: int
     email: str
     role: UserRole
+    can_moderate_disputes: bool = False
     is_active: bool
     is_verified: bool
     created_at: datetime

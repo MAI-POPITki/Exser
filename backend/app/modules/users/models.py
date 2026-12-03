@@ -24,6 +24,9 @@ class User(TimestampMixin, Base):
         server_default=UserRole.USER.value,
         nullable=False,
     )
+    can_moderate_disputes: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true"), nullable=False
     )

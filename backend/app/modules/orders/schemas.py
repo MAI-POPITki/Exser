@@ -36,6 +36,7 @@ class OrderResponse(BaseModel):
     customer: OrderPartySummary
     provider_user_id: int | None = None
     company_id: int | None = None
+    provider_actor_id: int | None = None
     provider: OrderPartySummary
     service_id: int | None = None
     task_id: int | None = None
@@ -44,5 +45,7 @@ class OrderResponse(BaseModel):
     price: int
     scheduled_at: datetime | None = None
     status: OrderStatus
+    work_submitted_at: datetime | None = None
+    dispute_id: int | None = None
     created_at: datetime
     updated_at: datetime
