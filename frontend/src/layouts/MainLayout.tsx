@@ -1,6 +1,7 @@
 import { Outlet } from "react-router-dom";
 import { Footer } from "../components/Footer";
 import { Header } from "../components/Header";
+import { HelpAssistant } from "../components/HelpAssistant";
 
 export function MainLayout() {
   return (
@@ -10,6 +11,7 @@ export function MainLayout() {
         <Outlet />
       </main>
       <Footer />
+      <HelpAssistant />
     </div>
   );
 }
