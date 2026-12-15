@@ -1,3 +1,4 @@
+import { apiRequest } from "../api/client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -12,6 +13,7 @@ interface HelpMessage {
   role: "user" | "assistant";
   text: string;
   links: HelpLink[];
+  source?: string;
 }
 
 const welcome: HelpMessage = {
@@ -49,17 +51,63 @@ function HelpAssistantPanel() {
       viewport.current.scrollTop = viewport.current.scrollHeight;
   }, [open, messages]);
 
-  const ask = (text: string) => {
+  const pending = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  const ask = async (text: string, local = false) => {
     const question = text.trim();
-    if (!question || question.length > 1000) return;
-    const answer = getHelpAnswer(question);
+    if (!question || question.length > 1000 || pending.current) return;
+    const fallback = getHelpAnswer(question);
+    const history = messages
+      .filter((m) => m !== welcome)
+      .slice(-6)
+      .map(({ role, text }) => ({ role, text: text.slice(0, 1500) }));
     setMessages((current) => [
       ...current.slice(-58),
-      { role: "user" as const, text: question, links: [] },
-      { role: "assistant" as const, text: answer.text, links: answer.links },
+      { role: "user", text: question, links: [] },
     ]);
     setDraft("");
     setTopicsOpen(false);
+    const respond = (answer: string, source: string, links: HelpLink[]) =>
+      setMessages((current) => [
+        ...current,
+        { role: "assistant", text: answer, source, links },
+      ]);
+    if (local) {
+      respond(fallback.text, "Справка Exser", fallback.links);
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    try {
+      const result = await apiRequest<{
+        answer: string | null;
+        provider: string;
+      }>("/ai/help", {
+        method: "POST",
+        body: { question, history },
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (result.answer) {
+        respond(
+          result.answer,
+          "ИИ · " + result.provider,
+          fallback.topicId ? fallback.links : [],
+        );
+        return;
+      }
+    } catch {
+      if (controller.signal.aborted) return;
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(false);
+      }
+    }
+    respond(fallback.text, "ИИ недоступен · Справка Exser", fallback.links);
   };
 
   const submit = (event: FormEvent) => {
@@ -83,7 +131,7 @@ function HelpAssistantPanel() {
                 Помощник Exser
               </h2>
               <p className="mt-0.5 text-xs text-brand-100">
-                Ответы по справке сервиса
+                ИИ и справка сервиса
               </p>
             </div>
             <button
@@ -99,6 +147,7 @@ function HelpAssistantPanel() {
           <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-2 text-xs">
             <button
               type="button"
+              disabled={busy}
               onClick={() => setTopicsOpen((value) => !value)}
               aria-expanded={topicsOpen}
               aria-controls="exser-help-topics"
@@ -110,6 +159,9 @@ function HelpAssistantPanel() {
               type="button"
               disabled={messages.length === 1}
               onClick={() => {
+                pending.current?.abort();
+                pending.current = null;
+                setBusy(false);
                 setMessages([welcome]);
                 setDraft("");
                 setTopicsOpen(false);
@@ -130,7 +182,7 @@ function HelpAssistantPanel() {
                 <button
                   key={topic.id}
                   type="button"
-                  onClick={() => ask(topic.question)}
+                  onClick={() => ask(topic.question, true)}
                   className="block w-full rounded-xl border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:border-brand-500 hover:bg-brand-50"
                 >
                   {topic.question}
@@ -157,7 +209,9 @@ function HelpAssistantPanel() {
                       className={`max-w-[95%] rounded-2xl p-3 text-sm ${message.role === "user" ? "bg-brand-600 text-white" : "border border-slate-200 bg-white text-slate-700"}`}
                     >
                       <p className="mb-1 text-xs font-semibold opacity-70">
-                        {message.role === "user" ? "Вы" : "Помощник Exser"}
+                        {message.role === "user"
+                          ? "Вы"
+                          : (message.source ?? "Помощник Exser")}
                       </p>
                       <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                         {message.text}
@@ -180,6 +234,11 @@ function HelpAssistantPanel() {
                   </div>
                 ))}
               </div>
+              {busy && (
+                <p role="status" className="p-3 text-sm text-brand-700">
+                  Помощник отвечает…
+                </p>
+              )}
               {messages.length === 1 && (
                 <div
                   className="mt-4 flex flex-wrap gap-2"
@@ -189,7 +248,7 @@ function HelpAssistantPanel() {
                     <button
                       key={topic.id}
                       type="button"
-                      onClick={() => ask(topic.question)}
+                      onClick={() => ask(topic.question, true)}
                       className="rounded-xl border border-brand-200 bg-white px-3 py-2 text-left text-xs text-brand-700 hover:bg-brand-50"
                     >
                       {topic.question}
@@ -204,6 +263,10 @@ function HelpAssistantPanel() {
             onSubmit={submit}
             className="shrink-0 border-t border-slate-200 bg-white p-3"
           >
+            <p className="mb-2 text-xs text-slate-500">
+              Вопрос и последние реплики передаются ИИ Groq. Не указывайте
+              личные данные.
+            </p>
             <label htmlFor="exser-help-question" className="sr-only">
               Вопрос помощнику
             </label>
@@ -220,7 +283,7 @@ function HelpAssistantPanel() {
               />
               <button
                 type="submit"
-                disabled={!draft.trim()}
+                disabled={busy || !draft.trim()}
                 aria-label="Задать вопрос"
                 className="rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
               >

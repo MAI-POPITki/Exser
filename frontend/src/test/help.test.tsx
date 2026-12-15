@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelpAssistant } from "../components/HelpAssistant";
 import { getHelpAnswer, helpTopics } from "../help/knowledgeBase";
 
+const request = vi.hoisted(() => vi.fn());
+vi.mock("../api/client", () => ({ apiRequest: request }));
 const auth = vi.hoisted(() => ({ user: null as { id: number } | null }));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: auth.user }),
@@ -17,6 +19,7 @@ vi.mock("../context/AuthContext", () => ({
 
 beforeEach(() => {
   auth.user = null;
+  request.mockReset().mockResolvedValue({ answer: null });
 });
 afterEach(cleanup);
 
@@ -138,7 +141,7 @@ describe("Help assistant widget", () => {
     ).toHaveFocus();
   });
 
-  it("answers a free-text question, preserves it on close, and clears on request", () => {
+  it("answers a free-text question, preserves it on close, and clears on request", async () => {
     render(<App />);
     let dialog = open();
     const input = within(dialog).getByRole("textbox");
@@ -147,6 +150,7 @@ describe("Help assistant widget", () => {
     ).toBeDisabled();
     fireEvent.change(input, { target: { value: "Как отменить заказ?" } });
     fireEvent.submit(input.closest("form")!);
+    await within(dialog).findByText(/ИИ недоступен/);
     expect(within(dialog).getByRole("log")).toHaveTextContent(
       "Если работа уже началась",
     );
@@ -220,7 +224,7 @@ describe("Help assistant widget", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("renders user text safely and gives an honest answer to an unknown question", () => {
+  it("renders user text safely and gives an honest answer to an unknown question", async () => {
     render(<App />);
     const dialog = open();
     const input = within(dialog).getByRole("textbox");
@@ -228,7 +232,32 @@ describe("Help assistant widget", () => {
       target: { value: '<img src=x onerror="alert(1)"> какая погода?' },
     });
     fireEvent.submit(input.closest("form")!);
+    await within(dialog).findByText(/ИИ недоступен/);
     expect(within(dialog).getByRole("log")).toHaveTextContent("Пока не нашёл");
     expect(dialog.querySelector("img")).toBeNull();
   });
+});
+
+it("uses the AI endpoint and sends context on follow-up", async () => {
+  request.mockResolvedValue({ answer: "Добрый день!", provider: "groq" });
+  render(<App />);
+  const dialog = open();
+  const input = within(dialog).getByRole("textbox");
+  for (const value of ["Привет", "Как заказать?"]) {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.submit(input.closest("form")!);
+    await within(dialog).findAllByText("Добрый день!");
+  }
+  expect(request).toHaveBeenLastCalledWith(
+    "/ai/help",
+    expect.objectContaining({
+      body: {
+        question: "Как заказать?",
+        history: [
+          { role: "user", text: "Привет" },
+          { role: "assistant", text: "Добрый день!" },
+        ],
+      },
+    }),
+  );
 });

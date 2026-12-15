@@ -6,6 +6,7 @@ from app.core.database import get_db
 from app.core.exceptions import BadRequestError
 from app.core.limits import rate_limit
 from app.core.security import get_current_user
+from app.modules.ai.assistant import HelpRequest, reply
 from app.modules.ai.provider import AIProvider, get_ai_provider
 from app.modules.ai.schemas import GenerateTaskRequest, GenerateTaskResponse
 from app.modules.categories.models import Category
@@ -42,3 +43,8 @@ def generate_task(
         checklist=draft.checklist,
         provider=draft.provider,
     )
+
+
+@router.post("/help")
+def help_chat(payload: HelpRequest):
+    return reply(payload)
