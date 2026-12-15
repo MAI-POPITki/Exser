@@ -13,6 +13,16 @@ from app.core.limits import rate_limit
 from app.main import app
 from app.modules.categories.models import Category
 
+
+@pytest.fixture(autouse=True)
+def offline_ai(monkeypatch):
+    """Keep local API credentials out of automated tests."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "AI_API_KEY", "")
+    monkeypatch.setattr(get_settings(), "EMBEDDING_MODEL", "")
+
+
 DEFAULT_TEST_DATABASE_URL = (
     "postgresql+psycopg://exser:exser_dev_password@localhost:5432/exser_test"
 )
@@ -90,7 +100,7 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
-    app.dependency_overrides[rate_limit]=lambda: None
+    app.dependency_overrides[rate_limit] = lambda: None
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         yield test_client
