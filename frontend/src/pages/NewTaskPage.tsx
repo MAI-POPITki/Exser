@@ -9,6 +9,7 @@ export function NewTaskPage() {
   const [categories, setCategories] = useState<Category[]>([]);
 
   // AI Draft state
+  const [provider,setProvider]=useState("");
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function NewTaskPage() {
     setAiError(null);
     try {
       const draft = await api.generateTaskDraft(aiPrompt.trim());
+      setProvider(draft.provider);
       setTitle(draft.title);
       setDescription(draft.description);
       setBudget(String(draft.estimated_budget));
@@ -95,6 +97,8 @@ export function NewTaskPage() {
       {/* AI Helper Block */}
       <section className="rounded-2xl border border-brand-500/30 bg-brand-50/60 p-6">
         <h2 className="text-lg font-semibold text-brand-700">Заполнить с помощью ИИ</h2>
+        <p className="text-sm text-slate-600">При подключении модели текст уйдёт внешнему сервису. Не указывайте адрес и контакты. Перед публикацией проверьте черновик.</p>
+        {provider && <p>Источник черновика · {provider==="mock"?"Локальный шаблон":provider}</p>}
         <p className="mt-1 text-sm text-slate-600">
           Напишите в свободной форме, что нужно сделать — система подберёт категорию, описание и
           ориентировочный бюджет.

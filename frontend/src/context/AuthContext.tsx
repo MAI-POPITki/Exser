@@ -1,5 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { authStorage } from "../api/authStorage";
+import { apiRequest } from "../api/client";
 import { api } from "../api/endpoints";
 import type { UserMe } from "../types";
 
@@ -44,11 +52,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshUser();
+    const sync = (event: StorageEvent) => {
+      if (event.key === "exser_access_token") void refreshUser();
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, [refreshUser]);
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await api.login({ email, password });
-    authStorage.setTokens(res.access_token, res.refresh_token);
+    authStorage.setTokens(res.access_token);
     setUser(res.user);
   }, []);
 
@@ -61,19 +74,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       is_provider?: boolean;
     }) => {
       const res = await api.register(payload);
-      authStorage.setTokens(res.access_token, res.refresh_token);
+      authStorage.setTokens(res.access_token);
       setUser(res.user);
     },
-    []
+    [],
   );
 
   const logout = useCallback(() => {
+    void apiRequest("/auth/logout", { method: "POST" }).catch(() => undefined);
     authStorage.clear();
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, register, logout, refreshUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

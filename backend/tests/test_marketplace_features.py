@@ -2,34 +2,7 @@ from base64 import b64encode
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
-import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy.orm import Session
-
-from app.modules.categories.models import Category
-
-
-@pytest.fixture
-def marketplace(client: TestClient, db_session: Session):
-    category = Category(name="Уборка", slug="cleaning-test")
-    db_session.add(category)
-    db_session.commit()
-    accounts = []
-    for name in ("provider", "customer", "outsider"):
-        response = client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": f"{name}@exser.test",
-                "password": "Password123!",
-                "full_name": name,
-                "is_provider": name == "provider",
-            },
-        )
-        assert response.status_code == 201
-        out = response.json()
-        accounts.append((out["user"]["id"], {"Authorization": f"Bearer {out['access_token']}"}))
-    return category.id, accounts
 
 
 def publish_service(client, category_id, headers, title="Уборка рядом", **extra):

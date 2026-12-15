@@ -149,6 +149,9 @@ def test_private_dispute_review_and_work_handoff(client: TestClient, db_session:
 
     later_id = start_order()
     assert (
+        client.post(f"/api/v1/orders/{later_id}/submit-work", headers=provider).status_code == 200
+    )
+    assert (
         client.patch(
             f"/api/v1/orders/{later_id}/status",
             headers=customer,

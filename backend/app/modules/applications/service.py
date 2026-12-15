@@ -86,7 +86,12 @@ def create_application(
     current_user: User,
     payload: ApplicationCreateRequest,
 ) -> ApplicationResponse:
-    task = db.scalar(select(Task).where(Task.id == task_id))
+    task = db.scalar(
+        select(Task)
+        .where(Task.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if task is None:
         raise NotFoundError("Задание не найдено", code="TASK_NOT_FOUND")
     if task.status != TaskStatus.OPEN:
@@ -152,7 +157,12 @@ def list_task_applications(
     task_id: int,
     current_user: User,
 ) -> list[ApplicationResponse]:
-    task = db.scalar(select(Task).where(Task.id == task_id))
+    task = db.scalar(
+        select(Task)
+        .where(Task.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if task is None:
         raise NotFoundError("Задание не найдено", code="TASK_NOT_FOUND")
 
@@ -193,7 +203,10 @@ def accept_application(
 
     # Lock the task row to guarantee atomic acceptance
     task = db.scalar(
-        select(Task).where(Task.id == application.task_id).with_for_update()
+        select(Task)
+        .where(Task.id == application.task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if task is None:
         raise NotFoundError("Задание не найдено", code="TASK_NOT_FOUND")
@@ -204,6 +217,7 @@ def accept_application(
             code="FORBIDDEN",
         )
 
+    db.refresh(application, ["status"])
     if task.status != TaskStatus.OPEN or application.status != ApplicationStatus.PENDING:
         raise ConflictError(
             "Задание уже не открыто или отклик не находится в статусе PENDING",

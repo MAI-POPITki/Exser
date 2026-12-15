@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import (
@@ -11,7 +11,7 @@ from app.core.exceptions import (
 )
 from app.modules.companies.models import Company
 from app.modules.disputes.models import OrderDispute
-from app.modules.marketplace.availability import lock_available_slot
+from app.modules.marketplace.availability import discount, lock_available_slot, price
 from app.modules.orders.models import Order, OrderStatus
 from app.modules.orders.schemas import (
     OrderCreateRequest,
@@ -75,6 +75,9 @@ def to_order_response(order: Order) -> OrderResponse:
         title=order.title,
         description=order.description,
         price=order.price,
+        base_price=order.base_price,
+        discount_pct=order.discount_pct,
+        assigned_id=order.assigned_id,
         scheduled_at=order.scheduled_at,
         status=order.status,
         work_submitted_at=order.work_submitted_at,
@@ -111,15 +114,17 @@ def is_order_participant(order: Order, user: User) -> bool:
     return order.customer_id == user.id or is_order_provider(order, user)
 
 
-def create_direct_order(
+def stage_order(
     db: Session,
     current_user: User,
     payload: OrderCreateRequest,
-) -> OrderResponse:
+) -> Order:
     stmt = (
         select(Service)
         .options(joinedload(Service.company))
         .where(Service.id == payload.service_id)
+        .with_for_update(of=Service, read=True)
+        .execution_options(populate_existing=True)
     )
     svc = db.scalar(stmt)
     if svc is None:
@@ -141,9 +146,22 @@ def create_direct_order(
 
     slot = (
         lock_available_slot(db, svc, payload.availability_slot_id)
-        if payload.availability_slot_id is not None else None
+        if payload.availability_slot_id is not None
+        else None
     )
+    if payload.scheduled_at and (slot or payload.scheduled_at <= datetime.now(UTC)):
+        raise BadRequestError("Выберите интервал или желаемое время в будущем")
+    if slot and slot.provider_id == current_user.id:
+        raise BadRequestError("Нельзя забронировать свою смену")
+    total = price(svc, slot) if slot else svc.price_min
+    if (
+        slot and slot.discount_pct or payload.expected_price is not None
+    ) and total != payload.expected_price:
+        raise ConflictError("Цена изменилась. Выберите время заново.", code="SLOT_UNAVAILABLE")
     order = Order(
+        base_price=svc.price_min,
+        discount_pct=discount(slot) if slot else 0,
+        assigned_id=slot.provider_id if slot and svc.company_id else None,
         availability_slot_id=slot.id if slot else None,
         customer_id=current_user.id,
         provider_user_id=svc.provider_user_id,
@@ -152,11 +170,19 @@ def create_direct_order(
         task_id=None,
         title=svc.title,
         description=description,
-        price=svc.price_min,
+        price=total,
         scheduled_at=slot.starts_at if slot else payload.scheduled_at,
         status=OrderStatus.CREATED,
     )
     db.add(order)
+    db.flush()
+    return order
+
+
+def create_direct_order(
+    db: Session, current_user: User, payload: OrderCreateRequest
+) -> OrderResponse:
+    order = stage_order(db, current_user, payload)
     db.commit()
 
     loaded = load_order(db, order.id)
@@ -168,6 +194,8 @@ def list_my_orders(
     db: Session,
     current_user: User,
     role: OrderRoleFilter = "all",
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[OrderResponse]:
     owned_company_ids = list(
         db.scalars(select(Company.id).where(Company.owner_id == current_user.id)).all()
@@ -192,6 +220,7 @@ def list_my_orders(
         stmt = stmt.where(or_(Order.customer_id == current_user.id, provider_expr))
 
     ordered_stmt = stmt.order_by(Order.created_at.desc(), Order.id.desc())
+    ordered_stmt = ordered_stmt.offset(offset).limit(limit)
     orders = list(db.scalars(ordered_stmt).unique().all())
     return [to_order_response(order) for order in orders]
 
@@ -219,9 +248,12 @@ def update_order_status(
         raise ForbiddenError("Изменять заказ могут только его участники.")
     if order.dispute_id is not None and (
         new_status == OrderStatus.DISPUTED
-        or db.scalar(select(OrderDispute.id).where(
-            OrderDispute.id == order.dispute_id, OrderDispute.decided_at.is_(None)
-        )) is not None
+        or db.scalar(
+            select(OrderDispute.id).where(
+                OrderDispute.id == order.dispute_id, OrderDispute.decided_at.is_(None)
+            )
+        )
+        is not None
     ):
         raise ConflictError("Управляйте спором на странице обращения.", code="ORDER_HAS_DISPUTE")
 
@@ -246,6 +278,12 @@ def update_order_status(
             code="FORBIDDEN_TRANSITION",
         )
 
+    if (
+        order.status == OrderStatus.IN_PROGRESS
+        and new_status == OrderStatus.COMPLETED
+        and not order.work_submitted_at
+    ):
+        raise ConflictError("Исполнитель ещё не сдал работу")
     apply_order_status(db, order, new_status)
     db.commit()
 
@@ -254,8 +292,17 @@ def update_order_status(
     return to_order_response(loaded)
 
 
+def ungroup(db: Session, order: Order):
+    if order.batch_key:
+        db.execute(update(Order).where(Order.batch_key == order.batch_key).values(batch_key=None))
+        order.batch_key = None
+
 
 def apply_order_status(db: Session, order: Order, new_status: OrderStatus) -> None:
+    if new_status in (OrderStatus.CANCELLED, OrderStatus.IN_PROGRESS):
+        ungroup(db, order)
+        order.visit_lat = None
+        order.visit_lon = None
     order.status = new_status
     db.add(order)
 

@@ -1,10 +1,11 @@
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, literal_column, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.modules.categories.models import Category
 from app.modules.companies.models import Company
 from app.modules.services.models import Service
 from app.modules.services.schemas import ProviderType, ServiceSortBy
+from app.modules.services.search import concepts, nearest
 from app.modules.users.models import Profile, User
 
 
@@ -35,10 +36,24 @@ def search_services(
         .outerjoin(Company, Service.company_id == Company.id)
     )
 
-    if q:
+    relevance = None
+    if q and q.strip():
+        scores = nearest(db, q)
+        language = literal_column("'russian'::regconfig")
+        words = func.to_tsvector(
+            language, func.concat_ws(" ", Service.title, Service.description, Category.name)
+        )
+        full = words.op("@@")(func.plainto_tsquery(language, q))
         pattern = f"%{q.strip()}%"
+        synonyms = or_(False, *(Service.title.ilike(f"%{term}%") for term in concepts(q)))
+        relevance = case((Service.title.ilike(pattern), 5), (full, 4), (synonyms, 3), else_=1)
+        if scores:
+            relevance = relevance + case(scores, value=Service.id, else_=0)
         base_stmt = base_stmt.where(
             or_(
+                full,
+                Service.id.in_(scores.keys()),
+                synonyms,
                 Service.title.ilike(pattern),
                 Service.description.ilike(pattern),
                 Service.district.ilike(pattern),
@@ -69,10 +84,10 @@ def search_services(
     distance = None
     if near is not None:
         latitude, longitude, radius = near
-        cosine = (
-            func.sin(func.radians(latitude)) * func.sin(func.radians(Service.latitude))
-            + func.cos(func.radians(latitude)) * func.cos(func.radians(Service.latitude))
-            * func.cos(func.radians(Service.longitude - longitude))
+        cosine = func.sin(func.radians(latitude)) * func.sin(
+            func.radians(Service.latitude)
+        ) + func.cos(func.radians(latitude)) * func.cos(func.radians(Service.latitude)) * func.cos(
+            func.radians(Service.longitude - longitude)
         )
         distance = 6371 * func.acos(func.greatest(-1.0, func.least(1.0, cosine)))
         base_stmt = base_stmt.where(
@@ -93,6 +108,8 @@ def search_services(
     if distance is not None and sort_by == "newest":
         order_clauses = (distance.asc(), Service.id.desc())
 
+    if relevance is not None and sort_by == "newest" and distance is None:
+        order_clauses = (relevance.desc(), *order_clauses)
     items_stmt = (
         base_stmt.options(
             joinedload(Service.category),

@@ -44,7 +44,6 @@ class CompanyResponse(BaseModel):
     name: str
     description: str | None = None
     district: str | None = None
-    inn_or_requisites: str | None = None
     is_verified: bool
     rating: float
     reviews_count: int

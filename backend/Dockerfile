@@ -5,9 +5,10 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+ARG SEMANTIC=false
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
+    if [ "$SEMANTIC" = "true" ]; then pip install --no-cache-dir ".[semantic]"; else pip install --no-cache-dir .; fi
 
 COPY . .
 

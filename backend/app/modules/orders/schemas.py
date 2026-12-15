@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.modules.orders.models import OrderStatus
 
@@ -20,7 +20,8 @@ class OrderCreateRequest(BaseModel):
 
     service_id: int = Field(ge=1)
     availability_slot_id: int | None = Field(default=None, ge=1)
-    scheduled_at: datetime | None = None
+    scheduled_at: AwareDatetime | None = None
+    expected_price: int | None = Field(default=None, ge=0)
     comment: str | None = Field(default=None, max_length=2000)
 
 
@@ -43,6 +44,9 @@ class OrderResponse(BaseModel):
     title: str
     description: str
     price: int
+    base_price: int | None = None
+    discount_pct: int | None = None
+    assigned_id: int | None = None
     scheduled_at: datetime | None = None
     status: OrderStatus
     work_submitted_at: datetime | None = None

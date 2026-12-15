@@ -19,6 +19,7 @@ from app.modules.services.schemas import (
     ServiceSortBy,
     ServiceUpdateRequest,
 )
+from app.modules.services.search import reindex
 from app.modules.users.models import User, UserRole
 
 
@@ -169,7 +170,9 @@ def create_service(
         longitude=payload.longitude,
         is_available=payload.is_available,
     )
+
     db.add(svc)
+    reindex(db, svc)
     db.commit()
 
     loaded = repository.get_service_with_relations(db, svc.id)
@@ -215,7 +218,9 @@ def update_service(
             value = value.strip()
         setattr(svc, field, value)
 
+
     db.add(svc)
+    reindex(db, svc)
     db.commit()
 
     loaded = repository.get_service_with_relations(db, svc.id)

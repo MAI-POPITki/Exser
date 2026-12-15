@@ -175,4 +175,10 @@ class MockAIProvider(AIProvider):
 
 
 def get_ai_provider() -> AIProvider:
+    from app.core.config import get_settings
+
+    if get_settings().AI_API_KEY:
+        from app.modules.ai.remote import RemoteAI
+
+        return RemoteAI()
     return MockAIProvider()

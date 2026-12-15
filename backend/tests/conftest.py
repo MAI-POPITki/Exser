@@ -7,18 +7,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core import models  # noqa: F401
 from app.core.database import Base, get_db
+from app.core.limits import rate_limit
 from app.main import app
-from app.modules.applications import models as applications_models  # noqa: F401
-from app.modules.categories import models as categories_models  # noqa: F401
-from app.modules.chat import models as chat_models  # noqa: F401
-from app.modules.companies import models as companies_models  # noqa: F401
-from app.modules.orders import models as orders_models  # noqa: F401
-from app.modules.reports import models as reports_models  # noqa: F401
-from app.modules.reviews import models as reviews_models  # noqa: F401
-from app.modules.services import models as services_models  # noqa: F401
-from app.modules.tasks import models as tasks_models  # noqa: F401
-from app.modules.users import models as users_models  # noqa: F401
+from app.modules.categories.models import Category
 
 DEFAULT_TEST_DATABASE_URL = (
     "postgresql+psycopg://exser:exser_dev_password@localhost:5432/exser_test"
@@ -29,8 +22,16 @@ TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
 def _ensure_test_database_exists(db_url: str) -> None:
     url = make_url(db_url)
     target_db = url.database
-    if not target_db:
-        return
+    import re
+
+    from app.core.config import get_settings
+
+    if (
+        not target_db
+        or not re.fullmatch(r"[a-z0-9_]+_test", target_db)
+        or target_db == make_url(get_settings().DATABASE_URL).database
+    ):
+        raise RuntimeError("Нужна отдельная база с суффиксом _test")
     admin_url = url.set(database="postgres")
     admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
     try:
@@ -89,7 +90,30 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
+    app.dependency_overrides[rate_limit]=lambda: None
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def marketplace(client: TestClient, db_session: Session):
+    category = Category(name="Уборка", slug="cleaning-test")
+    db_session.add(category)
+    db_session.commit()
+    accounts = []
+    for name in ("provider", "customer", "outsider"):
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"{name}@exser.test",
+                "password": "Password123!",
+                "full_name": name,
+                "is_provider": name == "provider",
+            },
+        )
+        assert response.status_code == 201
+        out = response.json()
+        accounts.append((out["user"]["id"], {"Authorization": f"Bearer {out['access_token']}"}))
+    return category.id, accounts

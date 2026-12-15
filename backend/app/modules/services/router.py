@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import BadRequestError
+from app.core.limits import rate_limit
 from app.core.security import get_current_user
 from app.modules.services import service
 from app.modules.services.schemas import (
@@ -20,6 +22,7 @@ router = APIRouter(prefix="/services", tags=["Services"])
 
 @router.get("", response_model=ServiceListResponse)
 def get_services(
+    request: Request,
     q: str | None = Query(default=None, max_length=120),
     category_id: int | None = Query(default=None, ge=1),
     min_price: int | None = Query(default=None, ge=0),
@@ -38,6 +41,8 @@ def get_services(
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> ServiceListResponse:
+    if q and get_settings().EMBEDDING_MODEL:
+        rate_limit(request)
     if (near_lat is None) != (near_lon is None):
         raise BadRequestError("Укажите обе координаты для поиска рядом.")
     near = (

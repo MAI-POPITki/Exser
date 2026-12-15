@@ -77,8 +77,8 @@ export const api = {
   getMySlots: (signal?: AbortSignal) =>
     apiRequest<AvailabilitySlot[]>("/availability/me", { auth: true, signal }),
 
-  addSlot: (starts_at: string, ends_at: string) =>
-    apiRequest<AvailabilitySlot>("/availability/me", { method: "POST", auth: true, body: { starts_at, ends_at } }),
+  addSlot: (starts_at: string, ends_at: string, extra:Partial<AvailabilitySlot>={}) =>
+    apiRequest<AvailabilitySlot>("/availability/me", { method: "POST", auth: true, body: { starts_at, ends_at,...extra } }),
 
   removeSlot: (id: number) =>
     apiRequest<void>(`/availability/me/${id}`, { method: "DELETE", auth: true }),
@@ -261,11 +261,11 @@ export const api = {
     }),
 
   // Orders
-  createOrder: (payload: { service_id: number; scheduled_at?: string | null; availability_slot_id?: number; comment?: string }) =>
+  createOrder: (payload: { service_id: number; scheduled_at?: string | null; expected_price?:number; availability_slot_id?: number; comment?: string }) =>
     apiRequest<OrderItem>("/orders", { method: "POST", body: payload, auth: true }),
 
-  getMyOrders: (role: "customer" | "provider" | "all" = "all") =>
-    apiRequest<OrderItem[]>("/orders/me", { params: { role }, auth: true }),
+  getMyOrders: (role: "customer" | "provider" | "all" = "all",offset=0) =>
+    apiRequest<OrderItem[]>("/orders/me", { params: { role,offset,limit:21 }, auth: true }),
 
   updateOrderStatus: (orderId: number, status: OrderStatus) =>
     apiRequest<OrderItem>(`/orders/${orderId}/status`, {

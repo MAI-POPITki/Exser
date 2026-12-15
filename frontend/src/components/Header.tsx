@@ -54,6 +54,8 @@ export function Header() {
             <NavLink to="/services" className={navClass}>
               Услуги
             </NavLink>
+            <NavLink to="/smartday" className={navClass}>SmartDay</NavLink>
+            <NavLink to="/freeslot" className={navClass}>FreeSlot</NavLink>
             <NavLink to="/tasks" className={navClass}>
               Задания
             </NavLink>

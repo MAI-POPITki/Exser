@@ -165,7 +165,12 @@ def update_task(
     current_user: User,
     payload: TaskUpdateRequest,
 ) -> TaskResponse:
-    task = _load_task(db, task_id)
+    task = db.scalar(
+        select(Task)
+        .where(Task.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if task is None:
         raise NotFoundError("Задание не найдено", code="TASK_NOT_FOUND")
 
@@ -197,7 +202,12 @@ def update_task(
 
 
 def delete_task(db: Session, task_id: int, current_user: User) -> None:
-    task = _load_task(db, task_id)
+    task = db.scalar(
+        select(Task)
+        .where(Task.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if task is None:
         raise NotFoundError("Задание не найдено", code="TASK_NOT_FOUND")
 

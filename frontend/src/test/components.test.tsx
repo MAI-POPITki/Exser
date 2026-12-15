@@ -90,11 +90,11 @@ describe("UI Components & AuthStorage", () => {
   it("stores, reads, and clears tokens in authStorage", () => {
     authStorage.clear();
     expect(authStorage.getAccessToken()).toBeNull();
-    expect(authStorage.getRefreshToken()).toBeNull();
+    expect(localStorage.getItem("exser_refresh_token")).toBeNull();
 
-    authStorage.setTokens("access-123", "refresh-456");
+    authStorage.setTokens("access-123");
     expect(authStorage.getAccessToken()).toBe("access-123");
-    expect(authStorage.getRefreshToken()).toBe("refresh-456");
+    expect(localStorage.getItem("exser_refresh_token")).toBeNull();
 
     authStorage.clear();
     expect(authStorage.getAccessToken()).toBeNull();

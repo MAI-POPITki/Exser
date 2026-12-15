@@ -1,0 +1,11 @@
+from app.modules.applications import models as applications_models  # noqa: F401
+from app.modules.categories import models as categories_models  # noqa: F401
+from app.modules.chat import models as chat_models  # noqa: F401
+from app.modules.companies import models as companies_models  # noqa: F401
+from app.modules.marketplace import models as marketplace_models  # noqa: F401
+from app.modules.orders import models as orders_models  # noqa: F401
+from app.modules.reports import models as reports_models  # noqa: F401
+from app.modules.reviews import models as reviews_models  # noqa: F401
+from app.modules.services import models as services_models  # noqa: F401
+from app.modules.tasks import models as tasks_models  # noqa: F401
+from app.modules.users import models as users_models  # noqa: F401

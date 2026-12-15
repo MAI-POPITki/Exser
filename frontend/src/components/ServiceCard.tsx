@@ -3,7 +3,7 @@ import type { ServiceItem } from "../types";
 import { FavoriteButton } from "./FavoriteButton";
 import { Rating } from "./Rating";
 
-export function ServiceCard({ service }: { service: ServiceItem }) {
+export function ServiceCard({ service,offer }: { service: ServiceItem;offer?:number }) {
   const priceLabel = service.price_max
     ? `${service.price_min.toLocaleString("ru-RU")} – ${service.price_max.toLocaleString("ru-RU")} ₽`
     : `от ${service.price_min.toLocaleString("ru-RU")} ₽`;
@@ -43,6 +43,7 @@ export function ServiceCard({ service }: { service: ServiceItem }) {
 
       <div className="mt-5 border-t border-slate-100 pt-4">
         <div className="flex items-center justify-between gap-2">
+          {offer!=null && <p className="text-emerald-700 text-sm font-bold">FreeSlot от {offer} ₽</p>}
           <p className="text-base font-bold text-slate-900">{priceLabel}</p>
           {service.district && (
             <span className="text-xs text-slate-500">р-н {service.district}</span>

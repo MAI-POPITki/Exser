@@ -99,7 +99,7 @@ export interface Company {
   name: string;
   description: string | null;
   district: string | null;
-  inn_or_requisites: string | null;
+  inn_or_requisites?: string | null;
   is_verified: boolean;
   rating: number;
   reviews_count: number;
@@ -204,6 +204,9 @@ export interface OrderPartySummary {
 }
 
 export interface OrderItem {
+  base_price?:number;
+  discount_pct?:number;
+  assigned_id?:number;
   work_submitted_at?: string | null;
   dispute_id?: number | null;
   provider_actor_id?: number | null;
@@ -302,6 +305,11 @@ export interface FavoriteItem {
 }
 
 export interface AvailabilitySlot {
+  price?:number;
+  company_id?:number|null;
+  service_id?:number|null;
+  expires_at?:string|null;
+  discount_pct?:number;
   id: number;
   starts_at: string;
   ends_at: string;

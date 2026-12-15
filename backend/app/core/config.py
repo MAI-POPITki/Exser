@@ -11,6 +11,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    PRODUCTION: bool = False
+    AI_API_KEY: str = ""
+    AI_BASE_URL: str = "https://api.openai.com/v1"
+    AI_MODEL: str = "gpt-4o-mini"
+    EMBEDDING_MODEL: str = ""
+    E5_DIR: str = ".e5"
     APP_NAME: str = "Exser API"
     API_V1_PREFIX: str = "/api/v1"
     DATABASE_URL: str = "postgresql+psycopg://exser:exser_dev_password@localhost:5432/exser"
@@ -39,4 +45,12 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    if settings.PRODUCTION and (
+        len(settings.SECRET_KEY) < 32
+        or settings.SECRET_KEY.startswith("change-me")
+        or settings.CORS_ORIGIN_REGEX
+        or "*" in settings.cors_origins_list
+    ):
+        raise ValueError("Задайте секрет и точные источники CORS")
+    return settings

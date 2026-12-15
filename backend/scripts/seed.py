@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import models  # noqa: F401
+from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.modules.applications.models import Application, ApplicationStatus
@@ -1116,6 +1118,8 @@ def seed_database(db: Session) -> dict[str, int]:
 
 
 def main() -> None:
+    if get_settings().PRODUCTION:
+        raise RuntimeError("Демоданные запрещены в рабочем окружении")
     db = SessionLocal()
     try:
         counts = seed_database(db)

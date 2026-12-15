@@ -64,7 +64,7 @@ def create_review(
     current_user: User,
     payload: ReviewCreateRequest,
 ) -> ReviewResponse:
-    order = load_order(db, payload.order_id)
+    order = load_order(db, payload.order_id, lock=True)
     if order is None:
         raise NotFoundError("Заказ не найден", code="ORDER_NOT_FOUND")
     if order.status != OrderStatus.COMPLETED:
@@ -101,6 +101,10 @@ def create_review(
     else:
         target_user_id = order.customer_id
 
+    if target_user_id is not None:
+        db.scalar(select(Profile.id).where(Profile.user_id == target_user_id).with_for_update())
+    else:
+        db.scalar(select(Company.id).where(Company.id == target_company_id).with_for_update())
     review = Review(
         order_id=order.id,
         author_id=current_user.id,

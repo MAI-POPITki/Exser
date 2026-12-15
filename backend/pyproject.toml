@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Exser P0 Backend API"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx==0.28.1",
     "fastapi==0.115.6",
     "uvicorn[standard]==0.34.0",
     "pydantic[email]==2.10.4",
@@ -21,9 +22,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+semantic = ["onnxruntime>=1.20,<2","tokenizers>=0.21,<0.23","numpy>=1.26,<3"]
 dev = [
     "pytest==8.3.4",
-    "httpx==0.28.1",
     "ruff==0.8.4",
 ]
 

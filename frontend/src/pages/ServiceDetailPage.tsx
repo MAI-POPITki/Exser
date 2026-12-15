@@ -35,7 +35,12 @@ export function ServiceDetailPage() {
     setSlotsLoading(true);
     setSlotsError("");
     void api.getServiceSlots(Number(id), controller.signal).then((result) => {
-      if (!controller.signal.aborted) setSlots(result);
+      if (!controller.signal.aborted) {
+        setSlots(result);
+        const wanted=new URLSearchParams(location.search).get("slot");
+        if(wanted && result.some(s=>s.id===Number(wanted))) setSlotId(wanted);
+        else if(wanted) setSlotsError("Время уже недоступно. Выберите другое.");
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setSlotsError("Не удалось загрузить свободное время.");
     }).finally(() => {
@@ -78,6 +83,7 @@ export function ServiceDetailPage() {
       await api.createOrder({
         service_id: service.id,
         scheduled_at: !slotId && scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        expected_price: slots.find(s=>s.id===Number(slotId))?.price ?? service.price_min,
         availability_slot_id: slotId ? Number(slotId) : undefined,
         comment: comment.trim() || undefined,
       });
@@ -262,6 +268,7 @@ export function ServiceDetailPage() {
             {priceLabel})
           </p>
 
+          {slotId && <p className="font-semibold text-brand-700">Итоговая цена · {slots.find(s=>s.id===Number(slotId))?.price} ₽</p>}
           {slotsLoading && <p className="text-sm text-slate-500">Загружаем свободное время…</p>}
           {slotsError && <p role="status" className="text-sm text-slate-600">{slotsError}</p>}
           {slots.length > 0 && (
@@ -310,7 +317,7 @@ export function ServiceDetailPage() {
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || slotsLoading}
               className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {submitting ? "Оформляем..." : "Подтвердить заказ"}

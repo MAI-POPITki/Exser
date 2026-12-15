@@ -1,3 +1,4 @@
+import { SmartDay,FreeSlot,Together,Teams } from "./pages/Planning";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
@@ -27,6 +28,10 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<MainLayout />}>
+            <Route path="/smartday" element={<ProtectedRoute><SmartDay /></ProtectedRoute>} />
+            <Route path="/freeslot" element={<FreeSlot />} />
+            <Route path="/together" element={<ProtectedRoute><Together /></ProtectedRoute>} />
+            <Route path="/team" element={<ProtectedRoute><Teams /></ProtectedRoute>} />
             <Route path="/" element={<HomePage />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route

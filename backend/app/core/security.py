@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -50,6 +51,7 @@ def create_refresh_token(user_id: int) -> str:
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "type": "refresh",
+        "jti": secrets.token_hex(16),
         "iat": now,
         "exp": now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
     }
@@ -89,7 +91,11 @@ def get_current_user(
 
     stmt = select(User).options(joinedload(User.profile)).where(User.id == user_id)
     user = db.scalar(stmt)
-    if user is None or not user.is_active:
+    if (
+        not user
+        or not user.is_active
+        or (get_settings().PRODUCTION and user.email.endswith("@exser.local"))
+    ):
         raise UnauthorizedError("Пользователь не найден или деактивирован", code="USER_INACTIVE")
     return user
 

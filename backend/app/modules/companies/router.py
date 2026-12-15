@@ -14,6 +14,11 @@ from app.modules.companies.schemas import (
 )
 from app.modules.users.models import User
 
+
+class PrivateCompany(CompanyResponse):
+    inn_or_requisites: str | None = None
+
+
 router = APIRouter(prefix="/companies", tags=["Companies"])
 
 
@@ -36,7 +41,7 @@ def get_companies(
     )
 
 
-@router.post("", response_model=CompanyResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=PrivateCompany, status_code=status.HTTP_201_CREATED)
 def create_company(
     payload: CompanyCreateRequest,
     current_user: User = Depends(get_current_user),
@@ -53,7 +58,7 @@ def get_company(
     return service.get_company_detail(db, company_id)
 
 
-@router.patch("/{company_id}", response_model=CompanyResponse)
+@router.patch("/{company_id}", response_model=PrivateCompany)
 def patch_company(
     company_id: int,
     payload: CompanyUpdateRequest,

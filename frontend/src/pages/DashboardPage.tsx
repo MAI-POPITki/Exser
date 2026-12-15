@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { apiRequest } from "../api/client";
 import { api } from "../api/endpoints";
 import { ChatStartButton } from "../components/ChatStartButton";
 import { EmptyState } from "../components/EmptyState";
@@ -36,6 +37,7 @@ export function DashboardPage() {
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
 
   // Orders state
+  const [offset,setOffset]=useState(0);
   const [ordersRole, setOrdersRole] = useState<"all" | "customer" | "provider">("all");
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -78,7 +80,7 @@ export function DashboardPage() {
     setOrdersLoading(true);
     setOrdersError(null);
     try {
-      const data = await api.getMyOrders(ordersRole);
+      const data = await api.getMyOrders(ordersRole,offset);
       setOrders(data);
     } catch (err) {
       setOrdersError(err instanceof Error ? err.message : "Не удалось загрузить заказы");
@@ -91,13 +93,10 @@ export function DashboardPage() {
     if (!user) return;
     const [compsRes, userSvcsRes] = await Promise.all([
       api.getCompanies({ owner_id: user.id, page_size: 50 }),
-      api.getServices({ provider_user_id: user.id, page_size: 50 }),
+      apiRequest<ServiceItem[]>("/team/owned",{auth:true}),
     ]);
     setCompanies(compsRes.items);
-    const compSvcs = await Promise.all(
-      compsRes.items.map((c) => api.getServices({ company_id: c.id, page_size: 50 }))
-    );
-    setMyServices([...userSvcsRes.items, ...compSvcs.flatMap((r) => r.items)]);
+    setMyServices(userSvcsRes);
   };
 
   const loadReports = async () => {
@@ -116,7 +115,7 @@ export function DashboardPage() {
     if (tab === "services") void loadMyBusiness();
     if (tab === "moderation") void loadReports();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, ordersRole, user?.id]);
+  }, [tab, ordersRole, user?.id,offset]);
 
   const handleProfileSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -255,12 +254,14 @@ export function DashboardPage() {
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Личный кабинет</h1>
         <p className="mt-1 text-sm text-slate-600">
-          {user.profile.full_name} ({user.email})
+          {user.profile.full_name} · ID {user.id} ({user.email})
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
         {tabBtn("profile", "Профиль")}
+        <Link className="px-3 py-2 text-sm text-brand-700" to="/team">Команда</Link>
+        <Link className="px-3 py-2 text-sm text-brand-700" to="/together">Together</Link>
         {tabBtn("orders", "Мои заказы")}
         {tabBtn("services", "Мои услуги и компания")}
         <Link to="/availability" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100">
@@ -379,7 +380,7 @@ export function DashboardPage() {
               <button
                 key={r}
                 type="button"
-                onClick={() => setOrdersRole(r)}
+                onClick={() => {setOffset(0);setOrdersRole(r)}}
                 className={`rounded-lg px-3.5 py-1.5 text-sm font-medium ${
                   ordersRole === r
                     ? "bg-slate-900 text-white"
@@ -404,7 +405,11 @@ export function DashboardPage() {
             />
           ) : (
             <div className="space-y-4">
-              {orders.map((order) => {
+              <div className="flex gap-4 text-sm text-brand-700">
+                {offset>0 && <button onClick={()=>setOffset(offset-20)}>← Назад</button>}
+                {orders.length>20 && <button onClick={()=>setOffset(offset+20)}>Далее →</button>}
+              </div>
+              {orders.slice(0,20).map((order) => {
                 const actions = getAllowedActions(order);
                 const canOpenDispute = order.customer_id === user.id && ["IN_PROGRESS", "COMPLETED", "DISPUTED"].includes(order.status);
                 return (
@@ -419,12 +424,15 @@ export function DashboardPage() {
                             ? "Ожидает приёмки"
                             : ORDER_STATUS_LABELS[order.status]}
                         </span>
-                        <h3 className="mt-2 text-lg font-bold text-slate-900">{order.title}</h3>
+                        <h3 className="mt-2 text-lg font-bold text-slate-900">№{order.id} · {order.title}</h3>
+                        {order.scheduled_at && <time dateTime={order.scheduled_at} className="text-sm text-brand-700">{new Date(order.scheduled_at).toLocaleString("ru-RU")}</time>}
+                        {order.assigned_id && <span className="ml-2 text-sm">Мастер №{order.assigned_id}</span>}
                         <p className="mt-1 text-sm text-slate-600">
                           Заказчик: {order.customer.name} • Исполнитель: {order.provider.name}
                         </p>
                       </div>
                       <p className="text-lg font-bold text-slate-900">
+                        {!!order.discount_pct && <small className="block text-emerald-700">FreeSlot −{order.discount_pct}% · было {order.base_price} ₽</small>}
                         {order.price.toLocaleString("ru-RU")} ₽
                       </p>
                     </div>

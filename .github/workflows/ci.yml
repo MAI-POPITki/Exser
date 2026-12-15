@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, kir]
   pull_request:
-    branches: [main]
+    branches: [main, kir]
 
 jobs:
   backend:
@@ -46,7 +46,12 @@ jobs:
         working-directory: backend
         env:
           DATABASE_URL: postgresql+psycopg://exser:exser_dev_password@localhost:5432/exser
-        run: alembic upgrade head
+        run: |
+          alembic upgrade head
+          alembic check
+          python -m scripts.seed > /tmp/first
+          python -m scripts.seed > /tmp/second
+          diff /tmp/first /tmp/second
 
       - name: Run pytest
         working-directory: backend
@@ -68,7 +73,7 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm install
+        run: npm ci
 
       - name: TypeScript typecheck
         working-directory: frontend

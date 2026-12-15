@@ -32,8 +32,8 @@ export class ApiError extends Error {
 let refreshPromise: Promise<string | null> | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = authStorage.getRefreshToken();
-  if (!refreshToken) {
+  const previous = authStorage.getAccessToken();
+  if (!previous) {
     return null;
   }
 
@@ -42,15 +42,17 @@ async function refreshAccessToken(): Promise<string | null> {
       try {
         const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          credentials: "include",
+          headers: { "X-Exser-Client": "web" },
         });
+        if (previous !== authStorage.getAccessToken())
+          return authStorage.getAccessToken();
         if (!res.ok) {
           authStorage.clear();
           return null;
         }
         const data = (await res.json()) as TokenResponse;
-        authStorage.setTokens(data.access_token, data.refresh_token);
+        authStorage.setTokens(data.access_token);
         return data.access_token;
       } catch {
         authStorage.clear();
@@ -73,7 +75,7 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
 
 function buildUrl(
   path: string,
-  params?: Record<string, string | number | boolean | undefined | null>
+  params?: Record<string, string | number | boolean | undefined | null>,
 ): string {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   const url = new URL(`${API_BASE_URL}${cleanPath}`);
@@ -87,12 +89,23 @@ function buildUrl(
   return url.toString();
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, params, auth = false, headers = {}, responseType, ...rest } = options;
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const {
+    body,
+    params,
+    auth = false,
+    headers = {},
+    responseType,
+    ...rest
+  } = options;
   const url = buildUrl(path, params);
 
   const makeFetch = async (token: string | null) => {
     const finalHeaders: Record<string, string> = {
+      "X-Exser-Client": "web",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(headers as Record<string, string>),
     };
@@ -102,15 +115,16 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
     return fetch(url, {
       ...rest,
+      credentials: "include",
       headers: finalHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   };
 
-  let token = auth ? authStorage.getAccessToken() : authStorage.getAccessToken();
+  let token = auth ? authStorage.getAccessToken() : null;
   let response = await makeFetch(token);
 
-  if (response.status === 401 && authStorage.getRefreshToken() && !path.startsWith("/auth/")) {
+  if (response.status === 401 && token && !path.startsWith("/auth/")) {
     const newToken = await refreshAccessToken();
     if (newToken) {
       token = newToken;
@@ -135,5 +149,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return undefined as T;
   }
 
-  return (await (responseType === "blob" ? response.blob() : response.json())) as T;
+  return (await (responseType === "blob"
+    ? response.blob()
+    : response.json())) as T;
 }

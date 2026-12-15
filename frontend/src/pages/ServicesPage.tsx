@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { apiRequest } from "../api/client";
 import { api } from "../api/endpoints";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
@@ -18,6 +19,14 @@ export function ServicesPage() {
   const [near, setNear] = useState<MapPoint | null>(null);
   const [radius, setRadius] = useState(5);
   const [retry, setRetry] = useState(0);
+  const [offers,setOffers]=useState<Record<number,number>>({});
+  useEffect(()=>{
+    const c=new AbortController();
+    void apiRequest<{slot:{service_id:number;price:number}}[]>("/availability/offers",{signal:c.signal})
+      .then(items=>{const prices:Record<number,number>={};for(const {slot} of items) prices[slot.service_id]=Math.min(prices[slot.service_id]??Infinity,slot.price);setOffers(prices)})
+      .catch(()=>{});
+    return ()=>c.abort();
+  },[]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [data, setData] = useState<PaginatedResponse<ServiceItem> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,8 +85,8 @@ export function ServicesPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadServices(controller.signal);
-    return () => controller.abort();
+    const timer=setTimeout(()=>void loadServices(controller.signal), q ? 300:0);
+    return () => {clearTimeout(timer);controller.abort()};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.toString(), near, radius, retry]);
 
@@ -102,7 +111,7 @@ export function ServicesPage() {
           type="search"
           value={q}
           onChange={(e) => updateParam("q", e.target.value)}
-          placeholder="Поиск по названию или описанию"
+          placeholder="Опишите проблему, например «течёт кран»"
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
         />
 
@@ -175,7 +184,7 @@ export function ServicesPage() {
           aria-label="Сортировка"
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
         >
-          <option value="newest">Сначала новые</option>
+          <option value="newest">{q && !near ? "По совпадению" : near ? "Сначала ближайшие" : "Сначала новые"}</option>
           <option value="rating_desc">Сначала с высоким рейтингом</option>
           <option value="price_asc">Сначала дешевле</option>
           <option value="price_desc">Сначала дороже</option>
@@ -254,7 +263,7 @@ export function ServicesPage() {
             <>
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
                 {data.items.map((svc) => (
-                  <ServiceCard key={svc.id} service={svc} />
+                  <ServiceCard key={svc.id} service={svc} offer={offers[svc.id]} />
                 ))}
               </div>
               <Pagination

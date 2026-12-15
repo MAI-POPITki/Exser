@@ -224,6 +224,21 @@ def test_full_task_application_order_state_machine_and_review_flow(
         == 403
     )
 
+    assert (
+        client.patch(
+            f"/api/v1/orders/{order_id}/status",
+            headers={"Authorization": f"Bearer {cust_token}"},
+            json={"status": "COMPLETED"},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/v1/orders/{order_id}/submit-work",
+            headers={"Authorization": f"Bearer {prov1_token}"},
+        ).status_code
+        == 200
+    )
     # Customer confirms completion IN_PROGRESS -> COMPLETED
     completed = client.patch(
         f"/api/v1/orders/{order_id}/status",
@@ -392,9 +407,7 @@ def test_direct_order_dispute_resolution_and_reports_moderation(
     )
 
     # Admin lists and updates report
-    admin_list = client.get(
-        "/api/v1/reports", headers={"Authorization": f"Bearer {admin_token}"}
-    )
+    admin_list = client.get("/api/v1/reports", headers={"Authorization": f"Bearer {admin_token}"})
     assert admin_list.status_code == 200
     assert len(admin_list.json()) == 1
 

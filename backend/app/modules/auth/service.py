@@ -1,6 +1,10 @@
-from sqlalchemy import select
+from datetime import UTC, datetime
+from hashlib import sha256
+
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
 from app.core.exceptions import ConflictError, UnauthorizedError
 from app.core.security import (
     create_access_token,
@@ -16,12 +20,43 @@ from app.modules.auth.schemas import (
     RegisterRequest,
     TokenResponse,
 )
+from app.modules.marketplace.models import RefreshSession
 from app.modules.users.models import Profile, User, UserRole
 from app.modules.users.schemas import UserMeResponse
 
 
+def digest(token: str) -> str:
+    return sha256(token.encode()).hexdigest()
+
+
+def issue(db: Session, user_id: int) -> str:
+    token = create_refresh_token(user_id)
+    expiry = decode_token(token, "refresh")["exp"]
+    db.execute(delete(RefreshSession).where(RefreshSession.expires_at <= datetime.now(UTC)))
+    db.add(
+        RefreshSession(
+            digest=digest(token), user_id=user_id, expires_at=datetime.fromtimestamp(expiry, UTC)
+        )
+    )
+    db.commit()
+    return token
+
+
+def revoke(db: Session, token: str) -> bool:
+    return (
+        db.scalar(
+            delete(RefreshSession)
+            .where(RefreshSession.digest == digest(token))
+            .returning(RefreshSession.user_id)
+        )
+        is not None
+    )
+
+
 def register_user(db: Session, payload: RegisterRequest) -> AuthResponse:
     normalized_email = payload.email.strip().lower()
+    if get_settings().PRODUCTION and normalized_email.endswith("@exser.local"):
+        raise UnauthorizedError("Демоаккаунты отключены")
     existing = db.scalar(select(User).where(User.email == normalized_email))
     if existing is not None:
         raise ConflictError(
@@ -52,13 +87,15 @@ def register_user(db: Session, payload: RegisterRequest) -> AuthResponse:
 
     return AuthResponse(
         access_token=create_access_token(user.id, user.role),
-        refresh_token=create_refresh_token(user.id),
+        refresh_token=issue(db, user.id),
         user=UserMeResponse.model_validate(user),
     )
 
 
 def login_user(db: Session, payload: LoginRequest) -> AuthResponse:
     normalized_email = payload.email.strip().lower()
+    if get_settings().PRODUCTION and normalized_email.endswith("@exser.local"):
+        raise UnauthorizedError("Демоаккаунты отключены")
     stmt = select(User).options(joinedload(User.profile)).where(User.email == normalized_email)
     user = db.scalar(stmt)
 
@@ -69,7 +106,7 @@ def login_user(db: Session, payload: LoginRequest) -> AuthResponse:
 
     return AuthResponse(
         access_token=create_access_token(user.id, user.role),
-        refresh_token=create_refresh_token(user.id),
+        refresh_token=issue(db, user.id),
         user=UserMeResponse.model_validate(user),
     )
 
@@ -81,11 +118,17 @@ def refresh_tokens(db: Session, payload: RefreshRequest) -> TokenResponse:
     except (TypeError, ValueError) as exc:
         raise UnauthorizedError("Недействительный refresh-токен", code="INVALID_TOKEN") from exc
 
+    if not revoke(db, payload.refresh_token):
+        raise UnauthorizedError("Сессия завершена")
     user = db.scalar(select(User).where(User.id == user_id))
-    if user is None or not user.is_active:
+    if (
+        not user
+        or not user.is_active
+        or (get_settings().PRODUCTION and user.email.endswith("@exser.local"))
+    ):
         raise UnauthorizedError("Пользователь не найден или деактивирован", code="USER_INACTIVE")
 
     return TokenResponse(
         access_token=create_access_token(user.id, user.role),
-        refresh_token=create_refresh_token(user.id),
+        refresh_token=issue(db, user.id),
     )

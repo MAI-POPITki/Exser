@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { apiRequest } from "../api/client";
 import { api } from "../api/endpoints";
 import type { AvailabilitySlot } from "../types";
 
@@ -8,10 +9,26 @@ const format = new Intl.DateTimeFormat("ru-RU", {
 });
 
 export function slotLabel(slot: AvailabilitySlot) {
-  return `${format.format(new Date(slot.starts_at))} — ${format.format(new Date(slot.ends_at))}`;
+  return (
+    (slot.discount_pct
+      ? `FreeSlot −${slot.discount_pct}% · ${slot.price != null ? slot.price + " ₽ · " : ""}`
+      : "") +
+    `${format.format(new Date(slot.starts_at))} — ${format.format(new Date(slot.ends_at))}`
+  );
 }
 
 export function AvailabilityPage() {
+  const [catalog, setCatalog] = useState<
+    { id: number; title: string; company_id: number | null }[]
+  >([]);
+  const [service, setService] = useState("");
+  const [discount, setDiscount] = useState(0);
+  const [expiry, setExpiry] = useState("");
+  useEffect(() => {
+    void apiRequest<typeof catalog>("/team/services", { auth: true })
+      .then(setCatalog)
+      .catch((e) => setError(e.message));
+  }, []);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -44,6 +61,13 @@ export function AvailabilityPage() {
       const slot = await api.addSlot(
         new Date(start).toISOString(),
         new Date(end).toISOString(),
+        {
+          service_id: service ? Number(service) : null,
+          company_id: catalog.find((s) => s.id === Number(service))?.company_id,
+          discount_pct: discount,
+          expires_at:
+            expiry && discount ? new Date(expiry).toISOString() : null,
+        },
       );
       setSlots((current) =>
         [...current, slot].sort(
@@ -113,6 +137,51 @@ export function AvailabilityPage() {
             className={inputStyle}
           />
         </label>
+        <label className="w-full text-sm">
+          Услуга или смена компании
+          <select
+            className={inputStyle + " w-full"}
+            value={service}
+            onChange={(e) => {
+              setService(e.target.value);
+              if (!e.target.value) setDiscount(0);
+            }}
+          >
+            <option value="">Общий интервал без скидки</option>
+            {catalog.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.company_id ? "Компания №" + s.company_id + " · " : ""}
+                {s.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {service && (
+          <label className="text-sm">
+            Скидка FreeSlot, %
+            <input
+              className={inputStyle}
+              type="number"
+              min={0}
+              max={90}
+              required
+              value={discount}
+              onChange={(e) => setDiscount(+e.target.value)}
+            />
+          </label>
+        )}
+        {discount > 0 && (
+          <label className="text-sm">
+            Действует до (по умолчанию до начала)
+            <input
+              type="datetime-local"
+              className={inputStyle}
+              max={start}
+              value={expiry}
+              onChange={(e) => setExpiry(e.target.value)}
+            />
+          </label>
+        )}
         <button
           type="submit"
           disabled={busy}
