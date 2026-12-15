@@ -46,11 +46,11 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    if settings.PRODUCTION and (
-        len(settings.SECRET_KEY) < 32
-        or settings.SECRET_KEY.startswith("change-me")
-        or settings.CORS_ORIGIN_REGEX
-        or "*" in settings.cors_origins_list
-    ):
-        raise ValueError("Задайте секрет и точные источники CORS")
+    if settings.PRODUCTION:
+        if len(settings.SECRET_KEY) < 32 or settings.SECRET_KEY.startswith("change-me"):
+            raise ValueError("SECRET_KEY должен быть случайным и не короче 32 символов")
+        if "*" in settings.cors_origins_list:
+            raise ValueError("CORS_ORIGINS должен содержать точные адреса без *")
+        # Older Render services can retain a wildcard regex after a Blueprint update.
+        settings.CORS_ORIGIN_REGEX = None
     return settings
