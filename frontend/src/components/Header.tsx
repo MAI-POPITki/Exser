@@ -1,3 +1,4 @@
+import { apiRequest } from "../api/client";
 import { useEffect, useState } from "react";
 import { api } from "../api/endpoints";
 import { Link, NavLink, useNavigate } from "react-router-dom";
@@ -7,6 +8,7 @@ export function Header() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [unread, setUnread] = useState<{ userId: number; count: number } | null>(null);
+  const [moves, setMoves] = useState<{ id: number; count: number }>();
   const unreadCount = unread?.userId === user?.id ? (unread?.count ?? 0) : 0;
 
   useEffect(() => {
@@ -17,6 +19,11 @@ export function Header() {
     const refresh = async () => {
       if (pending || document.hidden) return;
       pending = true;
+      void apiRequest<{ count: number }>("/deals/pending", { auth: true, signal: controller.signal })
+        .then(({ count }) => {
+          if (!controller.signal.aborted) setMoves({ id: userId, count });
+        })
+        .catch(() => undefined);
       try {
         const { unread_count } = await api.getUnreadCount(controller.signal);
         if (!controller.signal.aborted) setUnread({ userId, count: unread_count });
@@ -55,6 +62,12 @@ export function Header() {
               Услуги
             </NavLink>
             <NavLink to="/smartday" className={navClass}>SmartDay</NavLink>
+            <NavLink to="/deals" className={navClass}>Группы и комбо</NavLink>
+            {moves && moves.id === user?.id && moves.count > 0 && (
+              <NavLink to="/deals?tab=move" className="rounded-lg bg-amber-100 px-3 py-2 text-sm">
+                Переносы ({moves.count})
+              </NavLink>
+            )}
             <NavLink to="/freeslot" className={navClass}>FreeSlot</NavLink>
             <NavLink to="/tasks" className={navClass}>
               Задания

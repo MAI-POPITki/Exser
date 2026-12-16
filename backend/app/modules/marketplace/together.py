@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,6 +12,7 @@ from app.core.exceptions import ConflictError, ForbiddenError
 from app.core.security import get_current_user
 from app.modules.companies.models import Company
 from app.modules.logistics.grouper import GeoOrder, HaversineOrderGrouper, haversine_km
+from app.modules.marketplace.models import Staff
 from app.modules.orders.models import Order, OrderStatus
 from app.modules.users.models import User
 
@@ -37,10 +38,19 @@ def active():
 
 def offered(db, user):
     companies = select(Company.id).where(Company.owner_id == user.id)
+    dispatch = select(Staff.company_id).where(
+        Staff.user_id == user.id, Staff.role == "dispatcher"
+    )
+    masters = select(Staff.company_id).where(Staff.user_id == user.id, Staff.role == "master")
     return select(Order).where(
         *active(),
         Order.visit_lat.is_not(None),
-        or_(Order.provider_user_id == user.id, Order.company_id.in_(companies)),
+        or_(
+            Order.provider_user_id == user.id,
+            Order.company_id.in_(companies),
+            Order.company_id.in_(dispatch),
+            and_(Order.company_id.in_(masters), Order.assigned_id == user.id),
+        ),
     )
 
 

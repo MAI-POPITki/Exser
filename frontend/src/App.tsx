@@ -1,3 +1,4 @@
+import { Deals } from "./pages/Deals";
 import { SmartDay,FreeSlot,Together,Teams } from "./pages/Planning";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -28,6 +29,7 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<MainLayout />}>
+            <Route path="/deals" element={<ProtectedRoute><Deals /></ProtectedRoute>} />
             <Route path="/smartday" element={<ProtectedRoute><SmartDay /></ProtectedRoute>} />
             <Route path="/freeslot" element={<FreeSlot />} />
             <Route path="/together" element={<ProtectedRoute><Together /></ProtectedRoute>} />

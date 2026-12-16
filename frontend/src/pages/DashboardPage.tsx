@@ -261,6 +261,7 @@ export function DashboardPage() {
       <div className="flex flex-wrap gap-2">
         {tabBtn("profile", "Профиль")}
         <Link className="px-3 py-2 text-sm text-brand-700" to="/team">Команда</Link>
+        <Link className="px-3 py-2 text-sm text-brand-700" to="/deals?tab=move">Предложения переноса</Link>
         <Link className="px-3 py-2 text-sm text-brand-700" to="/together">Together</Link>
         {tabBtn("orders", "Мои заказы")}
         {tabBtn("services", "Мои услуги и компания")}

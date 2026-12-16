@@ -21,7 +21,7 @@ const date = (v: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-function Page({
+export function Page({
   title,
   subtitle,
   error,
@@ -39,6 +39,7 @@ function Page({
           ["smartday", "SmartDay"],
           ["freeslot", "FreeSlot"],
           ["together", "Together"],
+          ["deals", "Группы и комбо"],
           ["team", "Команда"],
           ["availability", "Календарь"],
         ].map(([path, label]) => (
@@ -67,7 +68,7 @@ function Page({
     </section>
   );
 }
-function useData<T>(path: string) {
+export function useData<T>(path: string) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
   const [version, reload] = useState(0);
@@ -433,6 +434,7 @@ export function Together() {
       </div>
       <div className={panel}>
         <h2 className="font-semibold">Маршруты исполнителя</h2>
+        <Link className="text-brand-700" to="/deals?tab=move">Близкие заказы и переносы со скидкой →</Link>
         <p>До 3 км между заказами одной категории с запасом на дорогу.</p>
         {data?.pairs.length === 0 && <p>Совместимых заказов пока нет.</p>}
         {data?.pairs.map((p) => (
