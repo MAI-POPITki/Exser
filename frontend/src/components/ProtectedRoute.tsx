@@ -12,7 +12,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   }
 
   if (!user) {
-    return <Navigate to="/auth/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to="/auth/login" state={{ from: location.pathname + location.search }} replace />;
   }
 
   return <>{children}</>;
